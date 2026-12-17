@@ -11,3 +11,8 @@ class Character:
     armor_class: int = 10
     max_hp: int = 10
     hp: int = 10  # current hit points
+
+    def ability_modifier(self, ability: str) -> int:
+        """Return the modifier for an ability, e.g. a score of 16 gives +3."""
+        # Floor division rounds down, so a score of 9 gives -1
+        return (self.abilities[ability] - 10) // 2

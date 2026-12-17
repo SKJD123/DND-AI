@@ -23,8 +23,8 @@ def roll_check(character: Character, skill: str, dc: int, rng=random) -> CheckRe
     if skill not in SKILL_ABILITY:
         raise ValueError(f"Unknown skill: {skill}. Choose from {list(SKILL_ABILITY)}")
 
-    # Ability modifier: (score - 10) / 2, rounded down
-    bonus = (character.abilities[SKILL_ABILITY[skill]] - 10) // 2
+    # Start with the modifier of the ability behind this skill
+    bonus = character.ability_modifier(SKILL_ABILITY[skill])
 
     # Add the proficiency bonus only for proficient skills
     if skill in character.skills:
