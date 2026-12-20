@@ -61,6 +61,21 @@ TOOLS = [
 ]
 
 
+TOOLS.append(
+    {
+        "type": "function",
+        "function": {
+            "name": "start_combat",
+            "description": (
+                "Start combat when enemies notice the player and become hostile, "
+                "e.g. after a failed stealth check. Enemies then act every round."
+            ),
+            "parameters": {"type": "object", "properties": {}},
+        },
+    }
+)
+
+
 # Each handler takes the game state, the model's arguments and the dice,
 # and returns a plain dict that can be turned into JSON.
 def handle_roll_check(state: GameState, args: dict, rng) -> dict:
@@ -74,6 +89,9 @@ def handle_attack(state: GameState, args: dict, rng) -> dict:
     if name not in state.enemies:
         raise ValueError(f"Unknown target: {name}. Choose from {list(state.enemies)}")
     target = state.enemies[name]
+
+    # Attacking an enemy starts combat, so enemies take turns from now on
+    state.in_combat = True
 
     result = perform_attack(state.player, target, state.weapon, rng=rng)
 
@@ -92,11 +110,17 @@ def handle_use_item(state: GameState, args: dict, rng) -> dict:
     return {"hp": state.player.hp, "max_hp": state.player.max_hp}
 
 
+def handle_start_combat(state: GameState, args: dict, rng) -> dict:
+    state.in_combat = True
+    return {"in_combat": True}
+
+
 # Maps each tool name to the Python function that runs it
 HANDLERS = {
     "roll_check": handle_roll_check,
     "attack": handle_attack,
     "use_item": handle_use_item,
+    "start_combat": handle_start_combat,
 }
 
 

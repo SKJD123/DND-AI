@@ -13,3 +13,5 @@ class GameState:
     weapon: Weapon
     inventory: Inventory
     enemies: dict[str, Character] = field(default_factory=dict)  # name -> enemy
+    enemy_weapons: dict[str, Weapon] = field(default_factory=dict)  # name -> weapon
+    in_combat: bool = False  # enemies only take turns during combat
