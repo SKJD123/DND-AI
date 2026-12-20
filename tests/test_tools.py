@@ -1,0 +1,84 @@
+import json
+
+from dnd_ai.agent.state import GameState
+from dnd_ai.agent.tools import TOOLS, execute_tool
+from dnd_ai.rules.character import Character
+from dnd_ai.rules.inventory import Inventory
+from dnd_ai.rules.weapon import SHORTSWORD
+
+
+class SequenceDice:
+    """Fake dice that roll the given values in order."""
+
+    def __init__(self, *values):
+        self.values = list(values)
+
+    def randint(self, a, b):
+        return self.values.pop(0)
+
+
+def make_state():
+    player = Character("Rogue", {"dex": 16, "str": 9}, skills={"stealth"},
+                       max_hp=12, hp=5)
+    goblin = Character("Goblin", {"dex": 14}, armor_class=13, max_hp=10, hp=10)
+    return GameState(player, SHORTSWORD, Inventory({"Potion of Healing": 1}),
+                     {"Goblin": goblin})
+
+
+# Every tool in the menu has a handler (catches typos in either place)
+def test_every_tool_has_a_handler():
+    state = make_state()
+    for tool in TOOLS:
+        name = tool["function"]["name"]
+        assert "Unknown tool" not in execute_tool(state, name, {})
+
+
+# The result comes back as JSON text the model can read
+def test_roll_check_returns_json():
+    result = json.loads(
+        execute_tool(make_state(), "roll_check", {"skill": "stealth", "dc": 15},
+                     rng=SequenceDice(10))
+    )
+    assert result["total"] == 15
+    assert result["success"] is True
+
+
+# Attack rolls 10 + 5 to hit AC 13, then 1d6 + 3 with a 4 deals 7 damage
+def test_attack_damages_enemy():
+    state = make_state()
+    result = json.loads(
+        execute_tool(state, "attack", {"target": "Goblin"}, rng=SequenceDice(10, 4))
+    )
+    assert result["hit"] is True
+    assert result["damage"] == 7
+    assert result["target_hp"] == 3
+    assert state.enemies["Goblin"].hp == 3
+
+
+# An unknown target comes back as an error that lists the real enemies
+def test_attack_unknown_target_returns_error():
+    result = json.loads(execute_tool(make_state(), "attack", {"target": "Dragon"}))
+    assert "error" in result
+    assert "Goblin" in result["error"]
+
+
+# The potion heals 5 + 7 = 12 (the max) and is used up
+def test_use_item_heals_and_empties_inventory():
+    state = make_state()
+    result = json.loads(
+        execute_tool(state, "use_item", {"item": "Potion of Healing"})
+    )
+    assert result["hp"] == 12
+    assert state.inventory.count("Potion of Healing") == 0
+
+
+# A tool the model made up is reported, not raised
+def test_unknown_tool_returns_error():
+    result = json.loads(execute_tool(make_state(), "fly", {}))
+    assert "error" in result
+
+
+# A missing argument (KeyError inside the handler) is reported, not raised
+def test_missing_argument_returns_error():
+    result = json.loads(execute_tool(make_state(), "roll_check", {"skill": "stealth"}))
+    assert "error" in result
