@@ -77,3 +77,12 @@ def test_player_at_zero_hp_ends_game():
     result = run_round(state, start("I wait."), llm, rng=SequenceDice(10, 3))
     assert state.player.hp == 0
     assert result.game_over is True
+
+
+# The enemy event states the outcome bluntly, with the real weapon name
+def test_enemy_event_states_outcome_bluntly():
+    state, llm, result = attack_then_goblin_strikes_back()
+    event = llm.calls[-1][-1]["content"]
+    assert "HITS for 5 damage" in event
+    assert "shortsword" in event
+    assert "final" in event

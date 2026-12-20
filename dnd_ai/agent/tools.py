@@ -95,8 +95,15 @@ def handle_attack(state: GameState, args: dict, rng) -> dict:
 
     result = perform_attack(state.player, target, state.weapon, rng=rng)
 
+    # A plain-English summary is harder for the model to misread than booleans
+    if result.attack.hit:
+        summary = f"{state.player.name} HITS {name} for {result.damage} damage."
+    else:
+        summary = f"{state.player.name} MISSES {name}. No damage is dealt."
+
     # Send only what the model needs to tell the story
     return {
+        "summary": summary,
         "hit": result.attack.hit,
         "critical": result.attack.critical,
         "damage": result.damage,

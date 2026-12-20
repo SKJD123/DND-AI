@@ -10,6 +10,9 @@ from dnd_ai.rules.character import Character
 from dnd_ai.rules.inventory import Inventory
 from dnd_ai.rules.weapon import SHORTSWORD
 
+# Show what the code actually did, so you can compare it with the story
+DEBUG = True
+
 SYSTEM_PROMPT = (
     "You are the Dungeon Master of a short fantasy adventure. "
     "The player is a rogue exploring a ruined watchtower; a goblin named Goblin "
@@ -17,6 +20,9 @@ SYSTEM_PROMPT = (
     "Use the tools whenever an outcome is uncertain or an attack or item is used; "
     "call start_combat if the goblin notices the player and turns hostile; "
     "never invent dice results or HP. "
+    "Tool results are final: if a tool says MISSES, the attack misses completely. "
+    "On the player's turn, describe only the player's action and its result; "
+    "enemies act in their own turn, so never describe an enemy attacking then. "
     "Describe results in the story; don't mention numbers unless the player asks."
 )
 
@@ -32,13 +38,28 @@ state = GameState(
 )
 messages = [{"role": "system", "content": SYSTEM_PROMPT}]
 
+
+def show_debug(new_messages: list[dict]) -> None:
+    """Print the tool calls, tool results and enemy events from one round."""
+    for message in new_messages:
+        for call in message.get("tool_calls") or []:
+            print(f"   (tool call) {call['function']['name']}({call['function']['arguments']})")
+        if message["role"] == "tool":
+            print(f"   (tool result) {message['content']}")
+        elif message["role"] == "system":
+            print(f"   (event) {message['content']}")
+
+
 print("You stand at the foot of a crumbling watchtower. (type 'quit' to stop)")
 while True:
     action = input("\n> ").strip()
     if action.lower() == "quit":
         break
     messages.append({"role": "user", "content": action})
+    start = len(messages)
     result = run_round(state, messages, ollama_chat)
+    if DEBUG:
+        show_debug(messages[start:])
     print("\nDM:", result.player_reply)
     if result.enemy_reply:
         print("DM:", result.enemy_reply)

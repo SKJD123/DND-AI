@@ -31,15 +31,19 @@ def run_enemy_turns(state: GameState, rng=random) -> list[str]:
         weapon = state.enemy_weapons.get(name, SHORTSWORD)
         result = perform_attack(state.enemies[name], state.player, weapon, rng=rng)
 
-        # Include HP so the model knows how badly the player is hurt
+        # Blunt wording and the real weapon name leave the model nothing to twist
         player = state.player
         if result.attack.hit:
             log.append(
-                f"{name} hits {player.name} for {result.damage} damage "
-                f"({player.name} at {player.hp}/{player.max_hp} HP)."
+                f"{name} attacks {player.name} with a {weapon.name.lower()} and HITS "
+                f"for {result.damage} damage ({player.name} now at "
+                f"{player.hp}/{player.max_hp} HP)."
             )
         else:
-            log.append(f"{name} misses {player.name}.")
+            log.append(
+                f"{name} attacks {player.name} with a {weapon.name.lower()} and "
+                f"MISSES ({player.name} takes no damage)."
+            )
 
         # A downed player takes no more attacks
         if result.target_down:
@@ -63,7 +67,11 @@ def run_round(
     lines = run_enemy_turns(state, rng)
     messages.append({
         "role": "system",
-        "content": "Enemy turn: " + " ".join(lines) + " Narrate this in 1-2 sentences.",
+        "content": (
+            "Enemy turn. These outcomes are final: " + " ".join(lines)
+            + " Narrate exactly these outcomes in 1-2 sentences. "
+            "Do not change who hit or missed, and do not invent damage or weapons."
+        ),
     })
 
     # No tools during narration, so the model cannot act on the enemies' turn
