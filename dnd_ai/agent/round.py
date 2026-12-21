@@ -7,6 +7,22 @@ from dnd_ai.rules.attack import perform_attack
 from dnd_ai.rules.weapon import SHORTSWORD
 
 
+# The narrator only sees this prompt and the events, not the whole conversation
+NARRATOR_PROMPT = (
+    "You narrate what enemies do in a fantasy adventure. You are given the final "
+    "outcome of each enemy attack. Describe exactly those outcomes in 1-2 vivid "
+    "sentences, speaking to the player as 'you'. If an attack MISSES, the player "
+    "is not touched at all. If it HITS, the player is hurt. "
+    "Never mention numbers, dice, HP or game terms."
+)
+
+# Used when the whole conversation is sent instead (the old behaviour)
+INLINE_INSTRUCTION = (
+    "Narrate exactly these outcomes in 1-2 sentences. "
+    "Do not change who hit or missed, and do not invent damage or weapons."
+)
+
+
 @dataclass
 class RoundResult:
     """What happened in one round of play."""
@@ -52,10 +68,18 @@ def run_enemy_turns(state: GameState, rng=random) -> list[str]:
 
 
 def run_round(
-    state: GameState, messages: list[dict], chat: ChatFn, rng=random
+    state: GameState,
+    messages: list[dict],
+    chat: ChatFn,
+    rng=random,
+    focused_narration: bool = True,
+    retry_fake_calls: bool = True,
 ) -> RoundResult:
-    """One round: the player's turn, then the enemies' turns if in combat."""
-    reply = run_turn(state, messages, chat, rng=rng)
+    """One round: the player's turn, then the enemies' turns if in combat.
+
+    focused_narration sends the narrator only the events, not the whole history.
+    """
+    reply = run_turn(state, messages, chat, rng=rng, retry_fake_calls=retry_fake_calls)
 
     # Killing the last enemy ends combat before anyone strikes back
     if not living_enemies(state):
@@ -65,17 +89,22 @@ def run_round(
 
     # The code runs the enemy turns; the result goes in as a world event
     lines = run_enemy_turns(state, rng)
-    messages.append({
-        "role": "system",
-        "content": (
-            "Enemy turn. These outcomes are final: " + " ".join(lines)
-            + " Narrate exactly these outcomes in 1-2 sentences. "
-            "Do not change who hit or missed, and do not invent damage or weapons."
-        ),
-    })
+    event = "Enemy turn. These outcomes are final: " + " ".join(lines)
 
     # No tools during narration, so the model cannot act on the enemies' turn
-    narration = chat(messages, [])
+    if focused_narration:
+        # A short, single-purpose prompt: small models copy less and skip less
+        narrator_messages = [
+            {"role": "system", "content": NARRATOR_PROMPT},
+            {"role": "user", "content": event},
+        ]
+        narration = chat(narrator_messages, [])
+        messages.append({"role": "system", "content": event})
+    else:
+        messages.append({"role": "system", "content": event + " " + INLINE_INSTRUCTION})
+        narration = chat(messages, [])
+
+    # Keep both in the main history so the next turn remembers what happened
     messages.append(narration)
 
     return RoundResult(reply, narration["content"], state.player.hp == 0)

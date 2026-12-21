@@ -1,6 +1,6 @@
 import json
 
-from dnd_ai.agent.loop import GIVE_UP_REPLY, run_turn
+from dnd_ai.agent.loop import FAKE_CALL_CORRECTION, GIVE_UP_REPLY, run_turn
 from dnd_ai.agent.state import GameState
 from dnd_ai.rules.character import Character
 from dnd_ai.rules.inventory import Inventory
@@ -86,3 +86,32 @@ def test_loop_stops_after_max_steps():
     reply = run_turn(make_state(), start("I sneak."), llm, max_steps=3)
     assert reply == GIVE_UP_REPLY
     assert len(llm.calls) == 3
+
+
+# A tool call written as text gets one retry with a correction
+def test_fake_tool_call_gets_one_retry():
+    state = make_state()
+    llm = FakeLLM(text('roll_check skill="stealth" dc=10'),
+                  tool_call("attack", target="Goblin"), text("Hit!"))
+    messages = start("I attack.")
+    reply = run_turn(state, messages, llm, rng=SequenceDice(10, 4))
+    assert reply == "Hit!"
+    assert len(llm.calls) == 3
+    assert {"role": "system", "content": FAKE_CALL_CORRECTION} in messages
+    assert state.enemies["Goblin"].hp == 3
+
+
+# Only one retry: a second fake call is returned rather than looping
+def test_fake_tool_call_retries_only_once():
+    llm = FakeLLM(text("Start combat."), text("Start combat."))
+    reply = run_turn(make_state(), start("I sneak."), llm)
+    assert reply == "Start combat."
+    assert len(llm.calls) == 2
+
+
+# With retries switched off, the fake call is returned straight away
+def test_fake_tool_call_retry_can_be_switched_off():
+    llm = FakeLLM(text("Start combat."))
+    reply = run_turn(make_state(), start("I sneak."), llm, retry_fake_calls=False)
+    assert reply == "Start combat."
+    assert len(llm.calls) == 1
