@@ -3,6 +3,7 @@
 Run from the project folder with:  python -m scripts.play
 Type "quit" to stop.
 """
+from dnd_ai.agent.dice_log import dice_lines
 from dnd_ai.agent.llm import ollama_chat
 from dnd_ai.agent.round import run_round
 from dnd_ai.agent.scene import SYSTEM_PROMPT, new_game
@@ -35,6 +36,10 @@ while True:
     result = run_round(state, messages, ollama_chat, enemy_chat=ollama_chat)
     if DEBUG:
         show_debug(messages[start:])
+
+    # Open dice: the player sees every roll they made this round
+    for line in dice_lines(messages[start:]):
+        print(f"   [dice] {line}")
     if result.enemy_first_reply:
         print("\nDM:", result.enemy_first_reply)
     if result.player_reply:

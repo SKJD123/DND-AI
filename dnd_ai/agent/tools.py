@@ -130,9 +130,14 @@ def handle_attack(state: GameState, args: dict, rng) -> dict:
     else:
         summary = f"{attack} and MISSES. No damage is dealt."
 
-    # Send only what the model needs to tell the story
+    # Send only what the model needs to tell the story, plus the dice for the player
     return {
         "summary": summary,
+        "rolls": result.attack.rolls,
+        "roll": result.attack.roll,
+        "attack_total": result.attack.total,
+        "advantage": advantage,
+        "sneak_attack": result.sneak_attack,
         "hit": result.attack.hit,
         "critical": result.attack.critical,
         "damage": result.damage,
