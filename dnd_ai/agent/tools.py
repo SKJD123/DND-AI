@@ -90,6 +90,10 @@ def handle_attack(state: GameState, args: dict, rng) -> dict:
         raise ValueError(f"Unknown target: {name}. Choose from {list(state.enemies)}")
     target = state.enemies[name]
 
+    # An enemy that ran away is no longer a valid target
+    if name in state.fled:
+        raise ValueError(f"{name} has fled and can't be attacked")
+
     # Attacking an enemy starts combat, so enemies take turns from now on
     state.in_combat = True
 

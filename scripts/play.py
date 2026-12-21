@@ -32,7 +32,7 @@ while True:
         break
     messages.append({"role": "user", "content": action})
     start = len(messages)
-    result = run_round(state, messages, ollama_chat)
+    result = run_round(state, messages, ollama_chat, enemy_chat=ollama_chat)
     if DEBUG:
         show_debug(messages[start:])
     print("\nDM:", result.player_reply)
