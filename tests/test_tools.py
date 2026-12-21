@@ -82,3 +82,23 @@ def test_unknown_tool_returns_error():
 def test_missing_argument_returns_error():
     result = json.loads(execute_tool(make_state(), "roll_check", {"skill": "stealth"}))
     assert "error" in result
+
+
+# The model wrote "goblin" in your play session; case and spaces are forgiven
+def test_attack_target_ignores_case():
+    state = make_state()
+    result = json.loads(
+        execute_tool(state, "attack", {"target": " goblin "}, rng=SequenceDice(10, 4))
+    )
+    assert "error" not in result
+    assert state.enemies["Goblin"].hp == 3
+
+
+# The summary names the real weapon, so the model has no reason to invent one
+def test_attack_summary_names_weapon():
+    result = json.loads(
+        execute_tool(make_state(), "attack", {"target": "Goblin"}, rng=SequenceDice(10, 4))
+    )
+    assert "shortsword" in result["summary"]
+    assert "HITS for 7 damage" in result["summary"]
+

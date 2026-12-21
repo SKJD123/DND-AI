@@ -110,6 +110,10 @@ def run_round(
     lines = run_enemy_turns(state, rng, chat=enemy_chat)
     event = "Enemy turn. These outcomes are final: " + " ".join(lines)
 
+    # If the last enemy fled, combat is over straight away, not next round
+    if not living_enemies(state):
+        state.in_combat = False
+
     # No tools during narration, so the model cannot act on the enemies' turn
     if focused_narration:
         # A short, single-purpose prompt: small models copy less and skip less

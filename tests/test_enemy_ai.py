@@ -69,3 +69,13 @@ def test_run_round_uses_enemy_chat():
                        enemy_chat=FakeLLM(tool_call("flee")))
     assert "Goblin" in state.fled
     assert result.enemy_reply == "The goblin runs for the stairs."
+
+
+# When the last enemy flees, combat ends in the same round
+def test_combat_ends_as_soon_as_last_enemy_flees():
+    state = make_state(goblin_hp=3)
+    llm = FakeLLM(text("You hesitate."), text("The goblin runs."))
+    run_round(state, [{"role": "user", "content": "I wait."}], llm,
+              enemy_chat=FakeLLM(tool_call("flee")))
+    assert state.in_combat is False
+

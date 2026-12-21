@@ -83,11 +83,19 @@ def handle_roll_check(state: GameState, args: dict, rng) -> dict:
     return asdict(result)
 
 
-def handle_attack(state: GameState, args: dict, rng) -> dict:
+def find_enemy(state: GameState, name: str) -> str:
+    """Return the enemy's real name, ignoring case and spaces ("goblin" -> "Goblin")."""
+    wanted = name.strip().lower()
+    for real_name in state.enemies:
+        if real_name.lower() == wanted:
+            return real_name
     # The model only knows names, so list the real ones if it guesses wrong
-    name = args["target"]
-    if name not in state.enemies:
-        raise ValueError(f"Unknown target: {name}. Choose from {list(state.enemies)}")
+    raise ValueError(f"Unknown target: {name}. Choose from {list(state.enemies)}")
+
+
+def handle_attack(state: GameState, args: dict, rng) -> dict:
+    # Small spelling differences in the name should not make an attack fail
+    name = find_enemy(state, args["target"])
     target = state.enemies[name]
 
     # An enemy that ran away is no longer a valid target
@@ -99,11 +107,12 @@ def handle_attack(state: GameState, args: dict, rng) -> dict:
 
     result = perform_attack(state.player, target, state.weapon, rng=rng)
 
-    # A plain-English summary is harder for the model to misread than booleans
+    # A plain-English summary, with the real weapon, leaves nothing to invent
+    attack = f"{state.player.name} attacks {name} with a {state.weapon.name.lower()}"
     if result.attack.hit:
-        summary = f"{state.player.name} HITS {name} for {result.damage} damage."
+        summary = f"{attack} and HITS for {result.damage} damage."
     else:
-        summary = f"{state.player.name} MISSES {name}. No damage is dealt."
+        summary = f"{attack} and MISSES. No damage is dealt."
 
     # Send only what the model needs to tell the story
     return {
