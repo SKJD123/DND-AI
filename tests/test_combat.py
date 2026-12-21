@@ -1,3 +1,5 @@
+from fakes import SequenceDice
+
 from dnd_ai.rules.combat import roll_attack
 
 
@@ -37,3 +39,28 @@ def test_attack_misses_on_natural_one():
     result = roll_attack(attack_bonus=+10, target_ac=5, rng=FixedDice(1))
     assert result.hit is False
     assert result.critical is False
+
+
+# Advantage turns a miss (4) into a hit (15) by keeping the higher die
+def test_advantage_can_turn_miss_into_hit():
+    result = roll_attack(attack_bonus=5, target_ac=15, rng=SequenceDice(4, 15),
+                         advantage=True)
+    assert result.roll == 15
+    assert result.rolls == [4, 15]
+    assert result.hit is True
+
+
+# Disadvantage turns a hit (15) into a miss (4) by keeping the lower die
+def test_disadvantage_can_turn_hit_into_miss():
+    result = roll_attack(attack_bonus=5, target_ac=15, rng=SequenceDice(15, 4),
+                         disadvantage=True)
+    assert result.roll == 4
+    assert result.hit is False
+
+
+# A 20 on either die is a critical hit with advantage
+def test_advantage_crit_on_second_die():
+    result = roll_attack(attack_bonus=0, target_ac=30, rng=SequenceDice(3, 20),
+                         advantage=True)
+    assert result.critical is True
+

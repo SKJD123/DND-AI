@@ -11,6 +11,7 @@ class Character:
     armor_class: int = 10
     max_hp: int = 10
     hp: int = 10  # current hit points
+    sneak_attack_dice: int = 0  # d6s of Sneak Attack (a level 1 rogue has 1)
 
     def ability_modifier(self, ability: str) -> int:
         """Return the modifier for an ability, e.g. a score of 16 gives +3."""

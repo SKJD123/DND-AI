@@ -64,3 +64,10 @@ def test_battle_stops_at_max_rounds():
     assert result.winner is None
     assert result.rounds == 3
     assert len(result.log) == 6
+
+
+# A surprised creature rolls initiative with disadvantage: lower die + dex
+def test_surprised_initiative_has_disadvantage():
+    rogue = make_rogue().character
+    assert roll_initiative(rogue, rng=SequenceDice(18, 6), disadvantage=True) == 9
+

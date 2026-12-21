@@ -1,6 +1,6 @@
 from dnd_ai.rules.attack import perform_attack
 from dnd_ai.rules.character import Character
-from dnd_ai.rules.weapon import SHORTSWORD
+from dnd_ai.rules.weapon import LONGSWORD, SHORTSWORD
 
 
 class SequenceDice:
@@ -64,3 +64,60 @@ def test_hit_takes_down_target():
     assert result.target_hp == 0
     assert result.target_down is True
     assert goblin.hp == 0
+
+
+def make_sneaky_rogue():
+    return Character("Rogue", {"dex": 16, "str": 9}, sneak_attack_dice=1)
+
+
+# With advantage and a finesse weapon: 4 + 3 + Sneak Attack 5 = 12
+def test_sneak_attack_adds_d6_with_advantage():
+    goblin = make_goblin(hp=20)
+    result = perform_attack(make_sneaky_rogue(), goblin, SHORTSWORD,
+                            rng=SequenceDice(3, 10, 4, 5), advantage=True)
+    assert result.sneak_attack is True
+    assert result.damage == 12
+    assert goblin.hp == 8
+
+
+# No advantage, no Sneak Attack (only one d20 and one damage die are rolled)
+def test_no_sneak_attack_without_advantage():
+    result = perform_attack(make_sneaky_rogue(), make_goblin(hp=20), SHORTSWORD,
+                            rng=SequenceDice(10, 4))
+    assert result.sneak_attack is False
+    assert result.damage == 7
+
+
+# A longsword is not a finesse weapon, so no Sneak Attack even with advantage
+def test_no_sneak_attack_with_non_finesse_weapon():
+    rogue = Character("Rogue", {"dex": 16, "str": 16}, sneak_attack_dice=1)
+    result = perform_attack(rogue, make_goblin(hp=20), LONGSWORD,
+                            rng=SequenceDice(3, 10, 4), advantage=True)
+    assert result.sneak_attack is False
+    assert result.damage == 7
+
+
+# Advantage cancelled by disadvantage means no Sneak Attack
+def test_cancelled_advantage_means_no_sneak_attack():
+    result = perform_attack(make_sneaky_rogue(), make_goblin(hp=20), SHORTSWORD,
+                            rng=SequenceDice(10, 4), advantage=True, disadvantage=True)
+    assert result.sneak_attack is False
+
+
+# On a critical hit the Sneak Attack dice are doubled too: 4+5 + 3 + 6+2 = 20
+def test_sneak_attack_dice_double_on_crit():
+    goblin = make_goblin(hp=30)
+    result = perform_attack(make_sneaky_rogue(), goblin, SHORTSWORD,
+                            rng=SequenceDice(2, 20, 4, 5, 6, 2), advantage=True)
+    assert result.attack.critical is True
+    assert result.damage == 20
+
+
+# A miss deals nothing, Sneak Attack or not
+def test_sneak_attack_needs_a_hit():
+    goblin = make_goblin()
+    result = perform_attack(make_sneaky_rogue(), goblin, SHORTSWORD,
+                            rng=SequenceDice(2, 3), advantage=True)
+    assert result.damage == 0
+    assert result.sneak_attack is False
+

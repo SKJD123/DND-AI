@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 
 from dnd_ai.rules.attack import perform_attack
 from dnd_ai.rules.character import Character
+from dnd_ai.rules.dice import roll_d20
 from dnd_ai.rules.weapon import Weapon
 
 
@@ -23,10 +24,19 @@ class BattleResult:
     log: list[str] = field(default_factory=list)
 
 
-def roll_initiative(character: Character, rng=random) -> int:
-    """Roll a d20 and add the character's Dexterity modifier."""
+def roll_initiative(
+    character: Character,
+    rng=random,
+    advantage: bool = False,
+    disadvantage: bool = False,
+) -> int:
+    """Roll a d20 and add the character's Dexterity modifier.
+
+    A surprised creature rolls with disadvantage.
+    """
     dex_modifier = character.ability_modifier("dex")
-    return rng.randint(1, 20) + dex_modifier
+    roll, _ = roll_d20(rng, advantage=advantage, disadvantage=disadvantage)
+    return roll + dex_modifier
 
 
 def run_battle(
