@@ -62,7 +62,7 @@ def test_text_reply_ends_turn():
 def test_tool_call_then_text():
     state = make_state()
     llm = FakeLLM(tool_call("attack", target="Goblin"), text("Hit!"))
-    reply = run_turn(state, start("I attack."), llm, rng=SequenceDice(10, 4))
+    reply = run_turn(state, start("I attack."), llm, rng=SequenceDice(15, 5, 10, 4))
     assert reply == "Hit!"
     assert state.enemies["Goblin"].hp == 3
     assert len(llm.calls) == 2
@@ -94,7 +94,7 @@ def test_fake_tool_call_gets_one_retry():
     llm = FakeLLM(text('roll_check skill="stealth" dc=10'),
                   tool_call("attack", target="Goblin"), text("Hit!"))
     messages = start("I attack.")
-    reply = run_turn(state, messages, llm, rng=SequenceDice(10, 4))
+    reply = run_turn(state, messages, llm, rng=SequenceDice(15, 5, 10, 4))
     assert reply == "Hit!"
     assert len(llm.calls) == 3
     assert {"role": "system", "content": FAKE_CALL_CORRECTION} in messages

@@ -35,7 +35,10 @@ while True:
     result = run_round(state, messages, ollama_chat, enemy_chat=ollama_chat)
     if DEBUG:
         show_debug(messages[start:])
-    print("\nDM:", result.player_reply)
+    if result.enemy_first_reply:
+        print("\nDM:", result.enemy_first_reply)
+    if result.player_reply:
+        print("\nDM:", result.player_reply)
     if result.enemy_reply:
         print("DM:", result.enemy_reply)
 

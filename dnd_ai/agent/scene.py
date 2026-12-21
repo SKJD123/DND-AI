@@ -25,7 +25,8 @@ def new_game(player_hp: int = 12, goblin_hp: int = 7) -> GameState:
     return GameState(
         player=Character("Rogue", {"dex": 16, "str": 9, "wis": 12},
                          skills={"stealth", "perception"},
-                         armor_class=14, max_hp=player_hp, hp=player_hp),
+                         armor_class=14, max_hp=player_hp, hp=player_hp,
+                         sneak_attack_dice=1),
         weapon=SHORTSWORD,
         inventory=Inventory({"Potion of Healing": 1}),
         enemies={"Goblin": Character("Goblin", {"dex": 14}, armor_class=13,

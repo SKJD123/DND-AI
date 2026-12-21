@@ -2,6 +2,7 @@ import json
 import random
 from dataclasses import asdict
 
+from dnd_ai.agent.initiative import HIDE_DC, begin_combat
 from dnd_ai.agent.state import GameState
 from dnd_ai.rules.attack import perform_attack
 from dnd_ai.rules.checks import SKILL_ABILITY, roll_check
@@ -80,7 +81,15 @@ TOOLS.append(
 # and returns a plain dict that can be turned into JSON.
 def handle_roll_check(state: GameState, args: dict, rng) -> dict:
     result = roll_check(state.player, args["skill"], args["dc"], rng=rng)
-    return asdict(result)
+    output = asdict(result)
+
+    # Hiding is a rule: only a stealth total of HIDE_DC or more counts,
+    # whatever DC the model chose for the check
+    if args["skill"] == "stealth":
+        state.player_hidden = result.total >= HIDE_DC
+        output["hidden"] = state.player_hidden
+
+    return output
 
 
 def find_enemy(state: GameState, name: str) -> str:
@@ -102,15 +111,22 @@ def handle_attack(state: GameState, args: dict, rng) -> dict:
     if name in state.fled:
         raise ValueError(f"{name} has fled and can't be attacked")
 
-    # Attacking an enemy starts combat, so enemies take turns from now on
-    state.in_combat = True
+    # Attacking starts combat; attacking from hiding means the enemies are surprised
+    begin_combat(state, rng, surprise=state.player_hidden)
 
-    result = perform_attack(state.player, target, state.weapon, rng=rng)
+    # Read the hidden state first, then clear it: attacking gives the player away
+    advantage = state.player_hidden
+    result = perform_attack(state.player, target, state.weapon, rng=rng,
+                            advantage=advantage)
+    state.player_hidden = False
 
     # A plain-English summary, with the real weapon, leaves nothing to invent
     attack = f"{state.player.name} attacks {name} with a {state.weapon.name.lower()}"
+    if advantage:
+        attack += " from hiding, with advantage"
     if result.attack.hit:
-        summary = f"{attack} and HITS for {result.damage} damage."
+        extra = ", including Sneak Attack" if result.sneak_attack else ""
+        summary = f"{attack} and HITS for {result.damage} damage{extra}."
     else:
         summary = f"{attack} and MISSES. No damage is dealt."
 
@@ -131,8 +147,10 @@ def handle_use_item(state: GameState, args: dict, rng) -> dict:
 
 
 def handle_start_combat(state: GameState, args: dict, rng) -> dict:
-    state.in_combat = True
-    return {"in_combat": True}
+    # The enemies noticed the player, so nobody is surprised and nobody is hidden
+    state.player_hidden = False
+    begin_combat(state, rng)
+    return {"in_combat": True, "initiative": state.initiative}
 
 
 # Maps each tool name to the Python function that runs it

@@ -31,12 +31,12 @@ def test_no_enemy_turn_outside_combat():
 
 
 def attack_then_goblin_strikes_back():
-    """Your hit for 7 (dice 10, 4), then the goblin hits you for 5 (dice 10, 3)."""
+    """Initiative 15 and 5, your hit for 7 (dice 10, 4), then the goblin hits you for 5 (10, 3)."""
     state = make_state()
     llm = FakeLLM(tool_call("attack", target="Goblin"), text("You hit."),
                   text("It slashes back."))
     result = run_round(state, start("I attack the goblin."), llm,
-                       rng=SequenceDice(10, 4, 10, 3))
+                       rng=SequenceDice(15, 5, 10, 4, 10, 3))
     return state, llm, result
 
 
@@ -72,7 +72,7 @@ def test_unfocused_narration_sees_whole_history():
     llm = FakeLLM(tool_call("attack", target="Goblin"), text("You hit."),
                   text("It slashes back."))
     run_round(state, start("I attack the goblin."), llm,
-              rng=SequenceDice(10, 4, 10, 3), focused_narration=False)
+              rng=SequenceDice(15, 5, 10, 4, 10, 3), focused_narration=False)
     assert llm.calls[-1][1]["content"] == "I attack the goblin."
     assert llm.calls[-1][-1]["role"] == "system"
 
@@ -82,7 +82,7 @@ def test_killing_last_enemy_ends_combat():
     state = make_state(goblin_hp=5)
     llm = FakeLLM(tool_call("attack", target="Goblin"), text("The goblin falls."))
     result = run_round(state, start("I attack the goblin."), llm,
-                       rng=SequenceDice(10, 4))
+                       rng=SequenceDice(15, 5, 10, 4))
     assert state.in_combat is False
     assert result.enemy_reply is None
     assert len(llm.calls) == 2
