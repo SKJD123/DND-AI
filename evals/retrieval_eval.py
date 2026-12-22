@@ -4,17 +4,21 @@ Every question in evals/retrieval_questions.jsonl names the heading(s) of the
 chunk that answers it. Run from the project folder (Ollama must be running):
 
     python -m evals.retrieval_eval
+    python -m evals.retrieval_eval --only rewrite
 
 Every question's results are also saved to evals/results/ to read later.
 """
+import argparse
 import json
 import time
 from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
+from dnd_ai.agent.llm import make_ollama_chat
 from dnd_ai.rag.embed import make_ollama_embed
 from dnd_ai.rag.index import Hit, load_index, search
+from dnd_ai.rag.rewrite import QueryRewriter, expand_query
 from evals.retrieval_scoring import first_hit_rank, hit_at_k, mean_reciprocal_rank
 from scripts.ask import INDEX_DIR
 
@@ -45,6 +49,20 @@ def evaluate(questions: list[dict], retrieve: Retriever) -> list[dict]:
     return rows
 
 
+def compare_table(results: dict[str, list[dict]]) -> str:
+    """One line per setup, to see at a glance which one helps."""
+    lines = [f"{'setup':<10}{'hit@1':>7}{'hit@5':>7}{'hit@10':>8}{'MRR':>6}"
+             f"{'zh@5':>7}{'en@5':>7}"]
+    for name, rows in results.items():
+        ranks = [r["rank"] for r in rows]
+        zh = [r["rank"] for r in rows if r["lang"] == "zh"]
+        en = [r["rank"] for r in rows if r["lang"] == "en"]
+        lines.append(f"{name:<10}{hit_at_k(ranks, 1):>7.0%}{hit_at_k(ranks, 5):>7.0%}"
+                     f"{hit_at_k(ranks, 10):>8.0%}{mean_reciprocal_rank(ranks):>6.2f}"
+                     f"{hit_at_k(zh, 5):>7.0%}{hit_at_k(en, 5):>7.0%}")
+    return "\n".join(lines)
+
+
 def summary_table(rows: list[dict]) -> str:
     lines = [f"{'set':<6}{'n':>4}{'hit@1':>8}{'hit@5':>8}{'MRR':>7}"]
     for name in ("all", "zh", "en"):
@@ -54,29 +72,67 @@ def summary_table(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def make_setups(index, embed, rewriter: QueryRewriter) -> dict[str, Retriever]:
+    """The search methods to compare. Add a line here to try a new one."""
+    return {
+        "baseline": lambda q: search(index, q, embed, k=TOP_K),
+        "rewrite": lambda q: search(index, rewriter(q), embed, k=TOP_K),
+        "expand": lambda q: search(index, expand_query(q, rewriter(q)), embed, k=TOP_K),
+    }
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--only", default="", help="run setups whose name contains this")
+    args = parser.parse_args()
+
     index = load_index(INDEX_DIR)
     embed = make_ollama_embed()
+    # temperature 0: the same question gets the same rewrite every run.
+    # max_tokens: a query is one short line; the cap stops a runaway reply
+    rewriter = QueryRewriter(make_ollama_chat(temperature=0, max_tokens=60))
     questions = load_questions()
 
-    start = time.perf_counter()
-    rows = evaluate(questions, lambda q: search(index, q, embed, k=TOP_K))
-    seconds = time.perf_counter() - start
+    setups = {name: retrieve for name, retrieve in make_setups(index, embed, rewriter).items()
+              if not args.only or args.only in name}
 
-    print(summary_table(rows))
-    print(f"\n{len(rows)} questions in {seconds:.1f}s\n")
+    # Rewrite every question first, then search. Mixing the two makes Ollama
+    # swap qwen3 and bge-m3 in and out of the 8 GB GPU on every question,
+    # which is many times slower than the work itself
+    if any(name != "baseline" for name in setups):
+        start = time.perf_counter()
+        for i, q in enumerate(questions, start=1):
+            print(f"\rrewriting {i}/{len(questions)}", end="", flush=True)
+            rewriter(q["question"])
+        print(f"\rrewrote {len(questions)} questions in {time.perf_counter() - start:.1f}s")
 
-    print("Misses (right chunk not in the top 5):")
-    for r in rows:
-        if r["rank"] is None or r["rank"] > 5:
-            top = " > ".join(r["results"][0]["path"]) if r["results"] else "-"
-            print(f"  [{r['lang']}] {r['question']}  (rank {r['rank']}, got: {top})")
+    results: dict[str, list[dict]] = {}
+    for name, retrieve in setups.items():
+        start = time.perf_counter()
+        rows = evaluate(questions, retrieve)
+        print(f"== {name}: {len(rows)} questions in {time.perf_counter() - start:.1f}s")
+        for r in rows:
+            r["setup"] = name
+            r["rewrite"] = rewriter.seen.get(r["question"])  # None for baseline
+        results[name] = rows
+
+    print()
+    print(compare_table(results))
+
+    for name, rows in results.items():
+        print(f"\nMisses for {name} (right chunk not in the top 5):")
+        for r in rows:
+            if r["rank"] is None or r["rank"] > 5:
+                top = " > ".join(r["results"][0]["path"]) if r["results"] else "-"
+                via = f" [query: {r['rewrite']}]" if r["rewrite"] and name != "baseline" else ""
+                print(f"  [{r['lang']}] {r['question']}  (rank {r['rank']}, got: {top}){via}")
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     path = RESULTS_DIR / f"retrieval-{datetime.now():%Y%m%d-%H%M%S}.jsonl"
     with path.open("w", encoding="utf-8") as f:
-        for r in rows:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        for rows in results.values():
+            for r in rows:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
     print(f"\nSaved to {path}")
 
 

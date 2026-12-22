@@ -10,11 +10,17 @@ MODEL = "qwen3:8b"
 TEMPERATURE = 0.3
 
 
-def make_ollama_chat(model: str = MODEL, temperature: float = TEMPERATURE) -> ChatFn:
+def make_ollama_chat(model: str = MODEL, temperature: float = TEMPERATURE,
+                     max_tokens: int | None = None) -> ChatFn:
     """Build a chat function for one Ollama model.
 
+    max_tokens caps the length of each reply (None = no cap), so a model that
+    starts rambling or repeating itself can't run for minutes.
     The loop only ever sees the plain dict it returns, so tests can swap in a fake.
     """
+    options = {"temperature": temperature}
+    if max_tokens is not None:
+        options["num_predict"] = max_tokens  # Ollama's name for the length cap
 
     def chat(messages: list[dict], tools: list[dict]) -> dict:
         import ollama  # imported here so tests can run without Ollama installed
@@ -27,7 +33,7 @@ def make_ollama_chat(model: str = MODEL, temperature: float = TEMPERATURE) -> Ch
             model=model,
             messages=messages,
             tools=tools,
-            options={"temperature": temperature},
+            options=options,
             **extra,
         ).message
 
