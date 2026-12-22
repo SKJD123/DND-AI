@@ -5,3 +5,5 @@ __pycache__/
 .idea/
 *.db
 evals/results/
+# Downloaded and generated data (rebuild with the scripts)
+data/
