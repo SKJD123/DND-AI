@@ -1,0 +1,44 @@
+{"id": "grappled-zh", "lang": "zh", "question": "被擒抱了还能移动吗", "expected": ["Grappled [Condition]"]}
+{"id": "grappled-en", "lang": "en", "question": "can I still move while a monster is holding onto me", "expected": ["Grappled [Condition]"]}
+{"id": "prone-zh", "lang": "zh", "question": "倒地状态下攻击有什么影响", "expected": ["Prone [Condition]"]}
+{"id": "prone-en", "lang": "en", "question": "I got knocked down, what happens when I attack", "expected": ["Prone [Condition]"]}
+{"id": "invisible-zh", "lang": "zh", "question": "隐形的生物攻击有优势吗", "expected": ["Invisible [Condition]"]}
+{"id": "invisible-en", "lang": "en", "question": "does being unseen give me an edge when I attack", "expected": ["Invisible [Condition]"]}
+{"id": "frightened-zh", "lang": "zh", "question": "恐惧状态有什么效果", "expected": ["Frightened [Condition]"]}
+{"id": "frightened-en", "lang": "en", "question": "what happens when I'm scared of a monster", "expected": ["Frightened [Condition]"]}
+{"id": "unconscious-zh", "lang": "zh", "question": "昏迷了会怎样", "expected": ["Unconscious [Condition]"]}
+{"id": "unconscious-en", "lang": "en", "question": "what happens to me when I'm knocked out cold", "expected": ["Unconscious [Condition]"]}
+{"id": "exhaustion-zh", "lang": "zh", "question": "力竭每一级有什么惩罚", "expected": ["Exhaustion [Condition]"]}
+{"id": "exhaustion-en", "lang": "en", "question": "how bad are the penalties for being worn out", "expected": ["Exhaustion [Condition]"]}
+{"id": "sneak-attack-zh", "lang": "zh", "question": "偷袭需要什么条件", "expected": ["Level 1: Sneak Attack"]}
+{"id": "sneak-attack-en", "lang": "en", "question": "when can a rogue deal extra damage with an attack", "expected": ["Level 1: Sneak Attack"]}
+{"id": "fireball-zh", "lang": "zh", "question": "火球术的伤害", "expected": ["Fireball"]}
+{"id": "fireball-en", "lang": "en", "question": "how much damage does the big fire explosion spell do", "expected": ["Fireball"]}
+{"id": "cure-wounds-zh", "lang": "zh", "question": "治疗伤口能回多少血", "expected": ["Cure Wounds"]}
+{"id": "cure-wounds-en", "lang": "en", "question": "touch spell that restores a friend's hit points", "expected": ["Cure Wounds"]}
+{"id": "advantage-zh", "lang": "zh", "question": "优势和劣势怎么掷骰", "expected": ["Advantage/Disadvantage", "Roll Two D20s"]}
+{"id": "advantage-en", "lang": "en", "question": "when do I roll two d20s and keep the higher one", "expected": ["Advantage/Disadvantage", "Roll Two D20s"]}
+{"id": "opportunity-attack-zh", "lang": "zh", "question": "离开敌人身边会被借机攻击吗", "expected": ["Opportunity Attacks"]}
+{"id": "opportunity-attack-en", "lang": "en", "question": "does the enemy get a free hit if I walk away from it", "expected": ["Opportunity Attacks"]}
+{"id": "hide-zh", "lang": "zh", "question": "怎么躲起来不被敌人发现", "expected": ["Hide [Action]"]}
+{"id": "hide-en", "lang": "en", "question": "how do I sneak out of sight of the enemies", "expected": ["Hide [Action]"]}
+{"id": "short-rest-zh", "lang": "zh", "question": "短休能恢复什么", "expected": ["Short Rest"]}
+{"id": "short-rest-en", "lang": "en", "question": "what do I get back from a one-hour break", "expected": ["Short Rest"]}
+{"id": "long-rest-zh", "lang": "zh", "question": "长休能恢复什么", "expected": ["Long Rest"]}
+{"id": "long-rest-en", "lang": "en", "question": "what do I recover after sleeping for the night", "expected": ["Long Rest"]}
+{"id": "death-saves-zh", "lang": "zh", "question": "生命值归零后怎么判定死亡", "expected": ["Death Saving Throws"]}
+{"id": "death-saves-en", "lang": "en", "question": "I'm at 0 HP, how do I avoid dying", "expected": ["Death Saving Throws"]}
+{"id": "cover-zh", "lang": "zh", "question": "躲在墙后面能加AC吗", "expected": ["Cover"]}
+{"id": "cover-en", "lang": "en", "question": "does standing behind a low wall make me harder to hit", "expected": ["Cover"]}
+{"id": "concentration-zh", "lang": "zh", "question": "受到伤害会打断专注法术吗", "expected": ["Concentration"]}
+{"id": "concentration-en", "lang": "en", "question": "I take damage while keeping a spell going, do I lose it", "expected": ["Concentration"]}
+{"id": "healing-potion-zh", "lang": "zh", "question": "治疗药水能回多少血", "expected": ["Potion of Healing (50 GP)"]}
+{"id": "healing-potion-en", "lang": "en", "question": "how much does drinking a red healing potion restore", "expected": ["Potion of Healing (50 GP)"]}
+{"id": "critical-hit-zh", "lang": "zh", "question": "暴击伤害怎么算", "expected": ["Critical Hits", "Rolling 20 or 1"]}
+{"id": "critical-hit-en", "lang": "en", "question": "what happens when I roll a natural 20 on an attack", "expected": ["Critical Hits", "Rolling 20 or 1"]}
+{"id": "rage-zh", "lang": "zh", "question": "野蛮人狂暴有什么效果", "expected": ["Level 1: Rage"]}
+{"id": "rage-en", "lang": "en", "question": "what bonuses does a barbarian get when they get angry", "expected": ["Level 1: Rage"]}
+{"id": "two-weapon-zh", "lang": "zh", "question": "双持武器怎么攻击", "expected": ["Two-Weapon Fighting", "Properties > Light"]}
+{"id": "two-weapon-en", "lang": "en", "question": "can I attack with a weapon in each hand", "expected": ["Two-Weapon Fighting", "Properties > Light"]}
+{"id": "darkvision-zh", "lang": "zh", "question": "黑暗视觉能看多远", "expected": ["Darkvision"]}
+{"id": "darkvision-en", "lang": "en", "question": "how far can I see in the dark", "expected": ["Darkvision"]}
