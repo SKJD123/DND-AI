@@ -1,6 +1,12 @@
 import pytest
 
-from dnd_ai.rag.pdf_lines import clean_font_name, dominant_style, is_footer, round_size
+from dnd_ai.rag.pdf_lines import (
+    clean_font_name,
+    dominant_style,
+    is_footer,
+    round_size,
+    split_by_size,
+)
 
 def char(size, fontname):
     return {"size": size, "fontname": fontname}
@@ -49,3 +55,22 @@ def test_is_footer():
     assert is_footer("System Reference Document 5.2.1 5")
     assert not is_footer("Grappled [Condition]")
     assert is_footer("182 System Reference Document 5.2.1 ")
+
+
+def chars_for(text, size):
+    """One fake pdfplumber char per visible letter (spaces are not chars)."""
+    return [{"text": ch, "size": size, "fontname": "Cambria"} for ch in text if ch.strip()]
+
+
+# The real case from page 131: a spell heading glued to the end of a paragraph
+def test_split_by_size_separates_merged_heading():
+    body, heading = "follows your verbal orders.", "Fireball"
+    parts = split_by_size(f"{body} {heading}", chars_for(body, 10.0) + chars_for(heading, 12.0))
+    assert [text for text, _ in parts] == [body, heading]
+    assert parts[1][1][0]["size"] == 12.0
+
+
+# A line in one size is left alone
+def test_split_by_size_keeps_plain_lines():
+    text = "You have Disadvantage on attack rolls."
+    assert split_by_size(text, chars_for(text, 10.0)) == [(text, chars_for(text, 10.0))]

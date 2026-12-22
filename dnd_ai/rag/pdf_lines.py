@@ -46,6 +46,37 @@ def dominant_style(chars: list[dict]) -> tuple[float, str]:
     return c.most_common(1)[0][0]
 
 
+# Text at least this big is heading text (see the font table from extract_srd)
+HEADING_MIN_SIZE = 12.0
+
+
+def split_by_size(text: str, chars: list[dict]) -> list[tuple[str, list[dict]]]:
+    """Split a line where it switches between heading-sized and body-sized text.
+
+    In two-column pages the PDF sometimes puts a heading on the same line as the
+    end of a paragraph, e.g. "follows your verbal orders. Fireball". Without this,
+    the heading "Fireball" would be lost inside body text.
+    """
+    visible = [c for c in chars if c["text"].strip()]
+    big = [round_size(c["size"]) >= HEADING_MIN_SIZE for c in visible]
+    if all(big) or not any(big):
+        return [(text, chars)]
+
+    # Walk the text and the visible chars together (spaces are not chars)
+    parts = []
+    start_text = start_char = 0
+    k = 0
+    for position, ch in enumerate(text):
+        if not ch.strip():
+            continue
+        if k > 0 and big[k] != big[k - 1]:
+            parts.append((text[start_text:position].strip(), visible[start_char:k]))
+            start_text, start_char = position, k
+        k += 1
+    parts.append((text[start_text:].strip(), visible[start_char:]))
+    return [part for part in parts if part[0]]
+
+
 def is_footer(text: str) -> bool:
     """True for the page header/footer lines that repeat on every page."""
     # strip() first: a trailing space would stop "$" from matching
@@ -63,8 +94,9 @@ def extract_lines(pdf_path: str, first_page: int = 1, last_page: int | None = No
             # use_text_flow keeps the PDF's own order, so two columns don't interleave
             page = pdf.pages[number - 1].dedupe_chars()
             for raw in page.extract_text_lines(return_chars=True, use_text_flow=True):
-                text = raw["text"].strip()
-                if not text or is_footer(text):
-                    continue
-                size, font = dominant_style(raw["chars"])
-                yield Line(text, size, font, number)
+                for text, chars in split_by_size(raw["text"], raw["chars"]):
+                    text = text.strip()
+                    if not text or is_footer(text):
+                        continue
+                    size, font = dominant_style(chars)
+                    yield Line(text, size, font, number)
