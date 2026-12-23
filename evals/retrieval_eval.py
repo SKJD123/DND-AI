@@ -17,7 +17,9 @@ from pathlib import Path
 from typing import Callable
 
 from dnd_ai.agent.llm import make_ollama_chat
+from dnd_ai.rag.bm25 import BM25Index
 from dnd_ai.rag.embed import make_ollama_embed
+from dnd_ai.rag.fusion import fuse
 from dnd_ai.rag.index import Hit, load_index, search
 from dnd_ai.rag.rewrite import QueryRewriter, expand_query
 from evals.retrieval_scoring import first_hit_rank, hit_at_k, mean_reciprocal_rank
@@ -29,6 +31,7 @@ QUESTIONS_PATH = Path("evals/retrieval_questions.jsonl")
 HELDOUT_PATH = Path("evals/heldout_questions.jsonl")
 RESULTS_DIR = Path("evals/results")
 TOP_K = 10  # fetch 10 so a near miss (rank 6-10) shows up in the results
+CANDIDATES = 30  # how deep each list goes before fusing: RRF needs more than the top 10
 
 # Takes a question, returns hits best first. Swap this to compare methods.
 Retriever = Callable[[str], list[Hit]]
@@ -76,12 +79,21 @@ def summary_table(rows: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def make_setups(index, embed, rewriter: QueryRewriter) -> dict[str, Retriever]:
+def make_setups(index, embed, rewriter: QueryRewriter, bm25: BM25Index) -> dict[str, Retriever]:
     """The search methods to compare. Add a line here to try a new one."""
+
+    def dense(text):
+        return search(index, text, embed, k=CANDIDATES)
+
     return {
         "baseline": lambda q: search(index, q, embed, k=TOP_K),
         "rewrite": lambda q: search(index, rewriter(q), embed, k=TOP_K),
         "expand": lambda q: search(index, expand_query(q, rewriter(q)), embed, k=TOP_K),
+        # Search the question and the rewrite separately, then merge the ranks
+        "fuse": lambda q: fuse([dense(q), dense(rewriter(q))], top=TOP_K),
+        # ...plus keyword search on the English words of both
+        "hybrid": lambda q: fuse([dense(q), dense(rewriter(q)),
+                                  bm25.search(q + " " + rewriter(q), k=CANDIDATES)], top=TOP_K),
     }
 
 
@@ -100,7 +112,7 @@ def main():
     questions = load_questions(args.questions)
     print(f"{len(questions)} questions from {args.questions}")
 
-    setups = {name: retrieve for name, retrieve in make_setups(index, embed, rewriter).items()
+    setups = {name: retrieve for name, retrieve in make_setups(index, embed, rewriter, BM25Index(index.chunks)).items()
               if not args.only or args.only in name}
 
     # Rewrite every question first, then search. Mixing the two makes Ollama
