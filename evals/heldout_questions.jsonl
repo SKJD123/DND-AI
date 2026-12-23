@@ -1,0 +1,18 @@
+{"id": "ritual-zh", "lang": "zh", "question": "仪式法术会消耗法术位吗？", "expected": ["Ritual", "Casting without Slots"]}
+{"id": "counterspell-en", "lang": "en", "question": "what are the limits of Counterspell", "expected": ["Counterspell"]}
+{"id": "bless-zh", "lang": "zh", "question": "祝福术最多可以给几个人", "expected": ["Bless"]}
+{"id": "antimagic-zh", "lang": "zh", "question": "反魔法立场是干什么的，怎么施展", "expected": ["Antimagic Field"]}
+{"id": "blinded-en", "lang": "en", "question": "if I give a beholder the Blinded condition, can its lasers still hit", "expected": ["Blinded [Condition]"]}
+{"id": "attunement-zh", "lang": "zh", "question": "魔法物品同调是什么意思", "expected": ["Attunement"]}
+{"id": "challenge-rating-en", "lang": "en", "question": "what is challenge rating", "expected": ["Challenge Rating"]}
+{"id": "ability-scores-zh", "lang": "zh", "question": "开卡的时候属性值怎么分配的", "expected": ["Step 3: Ability Scores", "Generate Your Scores", "Assign Ability Scores"]}
+{"id": "level-up-en", "lang": "en", "question": "what should I do every time my character levels up", "expected": ["Level Advancement", "Gaining a Level"]}
+{"id": "difficult-terrain-zh", "lang": "zh", "question": "困难地形有什么影响", "expected": ["Difficult Terrain"]}
+{"id": "ready-en", "lang": "en", "question": "what is the Ready action for, and what kinds of things can I ready", "expected": ["Ready [Action]"]}
+{"id": "armor-class-zh", "lang": "zh", "question": "怎么计算AC", "expected": ["Attack Rolls > Armor Class", "Equipment > Armor"]}
+{"id": "druid-armor-en", "lang": "en", "question": "my character is a druid, can I wear heavy armor", "expected": ["Classes > Druid", "Armor Training", "Light, Medium, or Heavy Armor"]}
+{"id": "action-surge-en", "lang": "en", "question": "how does a fighter get Action Surge back", "expected": ["Level 2: Action Surge"]}
+{"id": "background-zh", "lang": "zh", "question": "背景对角色有什么影响", "expected": ["Character Backgrounds", "Parts of a Background", "Choose a Background"]}
+{"id": "drowning-en", "lang": "en", "question": "how does drowning work", "expected": ["Suffocation [Hazard]"]}
+{"id": "proficiency-bonus-en", "lang": "en", "question": "is my proficiency bonus always +2", "expected": ["Proficiency Bonus", "Proficiency"]}
+{"id": "rogue-subclasses-en", "lang": "en", "question": "what subclasses does the rogue have", "expected": ["Rogue Subclass: Thief", "Level 3: Rogue Subclass"]}

@@ -2,7 +2,13 @@ import pytest
 
 from dnd_ai.rag.chunker import Chunk
 from dnd_ai.rag.index import Hit
-from evals.retrieval_eval import evaluate, load_questions, summary_table
+from evals.retrieval_eval import (
+    HELDOUT_PATH,
+    QUESTIONS_PATH,
+    evaluate,
+    load_questions,
+    summary_table,
+)
 from evals.retrieval_scoring import first_hit_rank, hit_at_k, matches, mean_reciprocal_rank
 
 
@@ -83,10 +89,11 @@ def test_evaluate_ranks_each_question():
     assert "zh" in summary_table(rows)
 
 
-# The real question file is well formed
-def test_question_file_is_valid():
-    questions = load_questions()
-    assert len(questions) >= 40
+# The real question files are well formed
+@pytest.mark.parametrize("path, at_least", [(QUESTIONS_PATH, 40), (HELDOUT_PATH, 15)])
+def test_question_file_is_valid(path, at_least):
+    questions = load_questions(path)
+    assert len(questions) >= at_least
     for q in questions:
         assert q["lang"] in ("zh", "en")
         assert q["question"].strip()

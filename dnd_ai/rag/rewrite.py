@@ -10,14 +10,17 @@ from dnd_ai.agent.loop import ChatFn
 REWRITE_PROMPT = """You turn a D&D player's question into a search query for the
 D&D 5e (2024 rules) System Reference Document. The player may write in any language.
 
-Reply with ONE line in English: the official rules terms the answer would use
-(conditions, actions, class features, spells, items, rules), then a few key words.
-No explanation, no quotes, no other lines.
+Reply with ONE line in English: at most 4 official rules terms the answer would
+use (conditions, actions, class features, spells, items, rules), the most
+important term first. No explanation, no quotes, no other lines.
+
+The examples below only show the format. Never copy their words unless the
+question is about the same thing.
 
 Examples:
-我从十米高的地方掉下来会受多少伤害 -> Falling damage, fall distance, Bludgeoning damage
-how do I get my spell slots back -> Spell Slots, regaining expended spell slots
-能让我的魔宠帮我传递触碰法术吗 -> Find Familiar, deliver touch spell, familiar Reaction"""
+可以骑着马战斗吗 -> Mounted Combat, mount, controlled mount
+how much stuff can my character carry -> Carrying Capacity, Strength, Encumbered
+我想换掉准备好的法术 -> Preparing Spells, changing prepared spells"""
 
 
 def clean_query(text: str, fallback: str) -> str:

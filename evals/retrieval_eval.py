@@ -5,6 +5,7 @@ chunk that answers it. Run from the project folder (Ollama must be running):
 
     python -m evals.retrieval_eval
     python -m evals.retrieval_eval --only rewrite
+    python -m evals.retrieval_eval --questions evals/heldout_questions.jsonl
 
 Every question's results are also saved to evals/results/ to read later.
 """
@@ -23,6 +24,9 @@ from evals.retrieval_scoring import first_hit_rank, hit_at_k, mean_reciprocal_ra
 from scripts.ask import INDEX_DIR
 
 QUESTIONS_PATH = Path("evals/retrieval_questions.jsonl")
+# Questions Leo wrote that prompts are never tuned on: run only to check the
+# tuning didn't just fit the main set
+HELDOUT_PATH = Path("evals/heldout_questions.jsonl")
 RESULTS_DIR = Path("evals/results")
 TOP_K = 10  # fetch 10 so a near miss (rank 6-10) shows up in the results
 
@@ -84,6 +88,8 @@ def make_setups(index, embed, rewriter: QueryRewriter) -> dict[str, Retriever]:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only", default="", help="run setups whose name contains this")
+    parser.add_argument("--questions", type=Path, default=QUESTIONS_PATH,
+                        help="question file (e.g. evals/heldout_questions.jsonl)")
     args = parser.parse_args()
 
     index = load_index(INDEX_DIR)
@@ -91,7 +97,8 @@ def main():
     # temperature 0: the same question gets the same rewrite every run.
     # max_tokens: a query is one short line; the cap stops a runaway reply
     rewriter = QueryRewriter(make_ollama_chat(temperature=0, max_tokens=60))
-    questions = load_questions()
+    questions = load_questions(args.questions)
+    print(f"{len(questions)} questions from {args.questions}")
 
     setups = {name: retrieve for name, retrieve in make_setups(index, embed, rewriter).items()
               if not args.only or args.only in name}
@@ -128,7 +135,7 @@ def main():
                 print(f"  [{r['lang']}] {r['question']}  (rank {r['rank']}, got: {top}){via}")
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    path = RESULTS_DIR / f"retrieval-{datetime.now():%Y%m%d-%H%M%S}.jsonl"
+    path = RESULTS_DIR / f"retrieval-{args.questions.stem}-{datetime.now():%Y%m%d-%H%M%S}.jsonl"
     with path.open("w", encoding="utf-8") as f:
         for rows in results.values():
             for r in rows:
