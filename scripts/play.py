@@ -17,7 +17,8 @@ DEBUG = True
 
 # The enemy comes from the content database when it has been built
 if CONTENT_DB.exists():
-    state = new_game_from_content(connect(CONTENT_DB))
+    hero = input("Play a rogue or a wizard? [rogue] ").strip().lower() or "rogue"
+    state = new_game_from_content(connect(CONTENT_DB), hero="wizard" if hero.startswith("w") else "rogue")
     prompt = system_prompt(state)
 else:
     print("(No content database: run python -m scripts.import_content for SRD monsters)")
@@ -81,7 +82,9 @@ while True:
     enemy = next(iter(state.enemies.values()))
     combat = "in combat" if state.in_combat else "not in combat"
     looks = condition_label(condition_of(enemy), player_language(messages))
-    print(f"   [Rogue {state.player.hp}/{state.player.max_hp} HP | "
+    slots = (" | slots " + ", ".join(f"L{lv} {n}" for lv, n in state.player.spell_slots.items())
+             if state.player.spell_slots else "")
+    print(f"   [{state.player.name} {state.player.hp}/{state.player.max_hp} HP{slots} | "
           f"{enemy.name}: {looks} | {combat}]")
     if DEBUG:
         print(f"   [DM screen] {enemy.name} {enemy.hp}/{enemy.max_hp} HP")

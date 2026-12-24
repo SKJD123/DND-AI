@@ -34,6 +34,8 @@ def character_from_json(text: str) -> Character:
 
     # Undo the set-to-list conversion from character_to_json
     data["skills"] = set(data["skills"])
+    # JSON keys are always strings: {"1": 2} must become {1: 2} again
+    data["spell_slots"] = {int(level): left for level, left in data.get("spell_slots", {}).items()}
     return Character(**data)
 
 

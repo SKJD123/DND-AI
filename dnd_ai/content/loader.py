@@ -10,6 +10,7 @@ from dnd_ai.content.convert import parse_dice
 from dnd_ai.content.db import find_by_name
 from dnd_ai.rules.attack import AttackProfile
 from dnd_ai.rules.character import Character
+from dnd_ai.rules.spells import SpellProfile
 from dnd_ai.rules.weapon import Weapon
 
 # Open5e spells abilities out; our Character uses the short names
@@ -56,6 +57,42 @@ def load_monster(conn: sqlite3.Connection, name: str,
     monster = Character(row["name"], abilities, armor_class=row["armor_class"],
                         max_hp=row["hit_points"], hp=row["hit_points"])
     return (monster, monster_profile(attacks[0]))
+
+
+# Spells the data describes in a way the spell block can't cast correctly yet:
+# the 80/20 rule - say so plainly instead of casting them wrong
+UNSUPPORTED_SPELLS = {
+    "Magic Missile": "it fires three darts; the data describes one",
+}
+
+
+def load_spell(conn: sqlite3.Connection, name: str, packs: list[str]) -> SpellProfile:
+    """A damage spell from the database, as a SpellProfile.
+
+    Raises ValueError for spells the game can't cast yet: unknown names,
+    spells without damage dice (Sleep, Shield...) and UNSUPPORTED_SPELLS.
+    """
+    row = find_by_name(conn, "spells", name, packs)
+    if row is None:
+        raise ValueError(f"No spell called {name!r} in packs {packs}")
+    if row["name"] in UNSUPPORTED_SPELLS:
+        raise ValueError(f"{row['name']} isn't supported yet: {UNSUPPORTED_SPELLS[row['name']]}")
+    if row["dice"] is None or not row["data"]["damage_types"]:
+        raise ValueError(f"{row['name']} doesn't deal damage; the game can't cast it yet")
+
+    # The kind decides how the spell lands; no saving throw means no save ability.
+    # "Half on a success" has no field in the data, but the rule text says it
+    if row["attack_roll"]:
+        kind = "attack"
+    elif row["saving_throw"]:
+        kind = "save"
+    else:
+        kind = "auto"
+    half_on_success = "half as much damage" in row["data"]["desc"]
+    save_ability = ABILITY_KEYS[row["saving_throw"]] if row["saving_throw"] else None
+    dice = parse_dice(row["dice"])
+    return SpellProfile(row["name"], row["level"], kind, dice[0], dice[1], dice[2], save_ability, half_on_success,
+                        damage_type=row["data"]["damage_types"][0])
 
 
 def load_weapon(conn: sqlite3.Connection, name: str, packs: list[str]) -> Weapon:

@@ -36,12 +36,52 @@ def test_verdict(says, event_hit, expected):
     assert verdict(says, event_hit) == expected
 
 
-# TODO 1: llm_says gives "hit" for says_hit and "unclear" for says_unclear;
-#         a text reply, or a tool that isn't one of the three, gives "unclear"
-# TODO 2: keyword_says reads "鲜血从伤口涌出" as hit, "你毫发无损" as miss and
-#         "哥布林咆哮着冲向你" as unclear
-# TODO 3: confusion([("hit", "hit"), ("hit", "hit"), ("miss", "hit")]) ==
-#         {("hit", "hit"): 2, ("miss", "hit"): 1}
-# TODO 4: the judge-set file is valid: every row has a lang of zh or en, an
-#         event of hit or miss, a label of None or hit/miss/unclear, and
-#         "auto" rows always have label == event
+# Every tool on the menu maps to its label; anything else is "unclear"
+@pytest.mark.parametrize("reply, expected", [
+    (tool_call("says_hit"), "hit"),
+    (tool_call("says_miss"), "miss"),
+    (tool_call("says_unclear"), "unclear"),
+    (text("It's a hit."), "unclear"),       # text is not a verdict
+    (tool_call("attack"), "unclear"),       # not on the menu
+    (tool_call("says_maybe"), "unclear"),   # looks right, but isn't a label
+])
+def test_llm_says(reply, expected):
+    assert llm_says("x", FakeLLM(reply)) == expected
+
+
+# The keyword judge, asked both ways
+@pytest.mark.parametrize("narration, expected", [
+    ("鲜血从伤口涌出。", "hit"),
+    ("你毫发无损。", "miss"),
+    ("哥布林咆哮着冲向你。", "unclear"),
+])
+def test_keyword_says(narration, expected):
+    assert keyword_says(narration) == expected
+
+
+# The keyword judge's known blind spot: it can't read "no pain"
+def test_keyword_says_misreads_negation():
+    assert keyword_says("The blade cuts the air. You feel no pain.") == "hit"
+
+
+def test_confusion_counts_pairs():
+    from evals.llm_judge import confusion
+    pairs = [("hit", "hit"), ("hit", "hit"), ("miss", "hit")]
+    assert confusion(pairs) == {("hit", "hit"): 2, ("miss", "hit"): 1}
+    assert confusion([]) == {}
+
+
+# The hand labels are well formed, and automatic labels always follow the code
+def test_judge_labels_file_is_valid():
+    import json
+    from evals.build_judge_set import LABELS_PATH
+
+    rows = [json.loads(line) for line in LABELS_PATH.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) >= 200
+    assert len({row["id"] for row in rows}) == len(rows)
+    for row in rows:
+        assert row["lang"] in ("zh", "en")
+        assert row["event"] in ("hit", "miss")
+        assert row["label"] in (None, "hit", "miss", "unclear")
+        if row["source"] == "auto":
+            assert row["label"] == row["event"]

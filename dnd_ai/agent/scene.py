@@ -1,16 +1,16 @@
 import sqlite3
 
 from dnd_ai.agent.state import GameState
-from dnd_ai.content.loader import load_monster, load_weapon
+from dnd_ai.content.loader import load_monster, load_spell, load_weapon
 from dnd_ai.rules.character import Character
 from dnd_ai.rules.inventory import Inventory
 from dnd_ai.rules.weapon import SHORTSWORD
 
 SYSTEM_PROMPT_TEMPLATE = (
     "You are the Dungeon Master of a short fantasy adventure. "
-    "The player is a rogue exploring a ruined watchtower; {enemy} "
-    "guards the stairs. The rogue fights with a shortsword; they cannot cast "
-    "spells and own only what is in their inventory. If the player asks for "
+    "The player is a {hero} exploring a ruined watchtower; {enemy} "
+    "guards the stairs. {abilities} They own only what is in their inventory. "
+    "If the player asks for "
     "something their character cannot do, call not_possible instead of "
     "narrating an attempt, unless they explicitly insist on trying anyway. "
     "Keep replies to 2-3 sentences. "
@@ -43,7 +43,9 @@ SYSTEM_PROMPT_TEMPLATE = (
 )
 
 # The original scene's prompt, kept for the narration eval
-SYSTEM_PROMPT = SYSTEM_PROMPT_TEMPLATE.format(enemy="a goblin named Goblin")
+ROGUE_ABILITIES = "The rogue fights with a shortsword and cannot cast spells."
+SYSTEM_PROMPT = SYSTEM_PROMPT_TEMPLATE.format(
+    hero="rogue", enemy="a goblin named Goblin", abilities=ROGUE_ABILITIES)
 
 # Other names the player may use for a goblin
 GOBLIN_ALIASES = ("哥布林", "地精")
@@ -52,7 +54,17 @@ GOBLIN_ALIASES = ("哥布林", "地精")
 def system_prompt(state: GameState) -> str:
     """The DM prompt for this game, naming its enemy exactly as the tools expect it."""
     name = next(iter(state.enemies))
-    return SYSTEM_PROMPT_TEMPLATE.format(enemy=f"an enemy called {name}")
+    player = state.player
+    if player.known_spells:
+        slots = ", ".join(f"level {level}: {left}" for level, left in player.spell_slots.items())
+        abilities = (f"The {player.name.lower()} fights with a {state.weapon.name.lower()} and "
+                     f"casts spells with cast_spell: {', '.join(player.known_spells)} "
+                     f"(spell slots {slots}; cantrips need none).")
+    else:
+        abilities = (f"The {player.name.lower()} fights with a "
+                     f"{state.weapon.name.lower()} and cannot cast spells.")
+    return SYSTEM_PROMPT_TEMPLATE.format(hero=player.name.lower(),
+                                         enemy=f"an enemy called {name}", abilities=abilities)
 
 
 def new_game(player_hp: int = 12, goblin_hp: int = 7) -> GameState:
@@ -71,18 +83,44 @@ def new_game(player_hp: int = 12, goblin_hp: int = 7) -> GameState:
     )
 
 
+# A level 1 wizard: Int 16 (save DC 13, spell attack +5), two level 1 slots
+WIZARD_SPELLS = ["Fire Bolt", "Burning Hands", "Magic Missile"]
+
+
+def make_hero(hero: str, player_hp: int = 12) -> tuple[Character, str]:
+    """The player's character and the weapon it carries."""
+    if hero == "wizard":
+        return Character("Wizard", {"str": 8, "dex": 14, "con": 14, "int": 16, "wis": 12, "cha": 10},
+                         skills={"perception"}, armor_class=12, max_hp=8, hp=8,
+                         spellcasting_ability="int", spell_slots={1: 2},
+                         known_spells=list(WIZARD_SPELLS)), "Dagger"
+    return Character("Rogue", {"dex": 16, "str": 9, "wis": 12},
+                     skills={"stealth", "perception"}, armor_class=14,
+                     max_hp=player_hp, hp=player_hp, sneak_attack_dice=1), "Shortsword"
+
+
+def load_spellbook(conn: sqlite3.Connection, names: list[str], packs: list[str]) -> dict:
+    """The known spells the game can cast; the rest stay known but uncastable."""
+    book = {}
+    for name in names:
+        try:
+            book[name] = load_spell(conn, name, packs)
+        except ValueError:
+            pass  # e.g. Magic Missile: cast_spell will say it isn't supported yet
+    return book
+
+
 def new_game_from_content(conn: sqlite3.Connection, monster: str = "Goblin Warrior",
                           packs: list[str] | None = None,
-                          player_hp: int = 12) -> GameState:
-    """The watchtower scene with its enemy and weapon read from the content database."""
+                          player_hp: int = 12, hero: str = "rogue") -> GameState:
+    """The watchtower scene with its enemy, weapon and spells read from the content database."""
     packs = packs or ["srd-5.2"]
     enemy, attack = load_monster(conn, monster, packs)
+    player, weapon = make_hero(hero, player_hp)
     return GameState(
-        player=Character("Rogue", {"dex": 16, "str": 9, "wis": 12},
-                         skills={"stealth", "perception"},
-                         armor_class=14, max_hp=player_hp, hp=player_hp,
-                         sneak_attack_dice=1),
-        weapon=load_weapon(conn, "Shortsword", packs),
+        player=player,
+        weapon=load_weapon(conn, weapon, packs),
+        spellbook=load_spellbook(conn, player.known_spells, packs),
         inventory=Inventory({"Potion of Healing": 1}),
         enemies={enemy.name: enemy},
         enemy_attacks={enemy.name: attack},

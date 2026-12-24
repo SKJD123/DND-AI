@@ -4,6 +4,7 @@ from typing import Callable
 from dnd_ai.agent.rolls import RollEvent
 from dnd_ai.rag.index import Hit
 from dnd_ai.rules.attack import AttackProfile
+from dnd_ai.rules.spells import SpellProfile
 
 from dnd_ai.rules.character import Character
 from dnd_ai.rules.inventory import Inventory
@@ -19,6 +20,8 @@ class GameState:
     inventory: Inventory
     enemies: dict[str, Character] = field(default_factory=dict)  # name -> enemy
     enemy_weapons: dict[str, Weapon] = field(default_factory=dict)  # name -> weapon
+    # Spells the player can actually cast, loaded from the content database
+    spellbook: dict[str, "SpellProfile"] = field(default_factory=dict)
     # name -> attack from the content database; used instead of a weapon
     enemy_attacks: dict[str, AttackProfile] = field(default_factory=dict)
     in_combat: bool = False  # enemies only take turns during combat

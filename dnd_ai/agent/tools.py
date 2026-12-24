@@ -9,6 +9,7 @@ from dnd_ai.rules.attack import perform_attack
 from dnd_ai.rules.checks import SKILL_ABILITY, roll_check
 from dnd_ai.rules.health import condition_of
 from dnd_ai.rules.inventory import HEALING_ITEMS, use_item
+from dnd_ai.rules.spells import resolve_spell, spell_attack_bonus, spell_save_dc
 
 # The menu the LLM sees: one schema per tool
 TOOLS = [
@@ -129,6 +130,28 @@ TOOLS.append(
     }
 )
 
+TOOLS.append(
+    {
+        "type": "function",
+        "function": {
+            "name": "cast_spell",
+            "description": (
+                "The player casts a damage spell they know at one enemy. The code "
+                "checks they know it and have a spell slot, rolls everything and "
+                "applies the damage. Use the spell's English name."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "spell": {"type": "string", "description": "e.g. Fire Bolt"},
+                    "target": {"type": "string", "description": "The enemy's name"},
+                },
+                "required": ["spell", "target"],
+            },
+        },
+    }
+)
+
 # Long rules are cut so four of them still fit comfortably in the prompt
 MAX_RULE_CHARS = 1200
 NO_RULES_FOUND = "Nothing found in the SRD. Tell the player the SRD doesn't cover this."
@@ -186,6 +209,8 @@ def handle_attack(state: GameState, args: dict, rng) -> dict:
     # An enemy that ran away is no longer a valid target
     if name in state.fled:
         raise ValueError(f"{name} has fled and can't be attacked")
+    if target.hp == 0:
+        raise ValueError(f"{name} is already down")
 
     # Attacking starts combat; attacking from hiding means the enemies are surprised
     begin_combat(state, rng, surprise=state.player_hidden)
@@ -278,6 +303,72 @@ def handle_lookup_rule(state: GameState, args: dict, rng) -> dict:
     return output
 
 
+def handle_cast_spell(state: GameState, args: dict, rng) -> dict:
+    """Check the spell can be cast, cast it, and spend the slot."""
+    player = state.player
+    if not player.known_spells:
+        raise ValueError(f"{player.name} can't cast spells")
+    known = {name.lower(): name for name in player.known_spells}
+    name = known.get(args["spell"].strip().lower())
+    if name is None:
+        raise ValueError(f"{player.name} doesn't know {args['spell']}. Known: {player.known_spells}")
+    if name not in state.spellbook:  # known, but the game can't cast it yet
+        raise ValueError(f"{name} isn't supported by the game yet")
+    spell = state.spellbook[name]
+    if spell.level > 0 and player.spell_slots.get(spell.level, 0) == 0:
+        raise ValueError(f"No level {spell.level} spell slots left")
+
+    target_name = find_enemy(state, args["target"])
+    if target_name in state.fled:
+        raise ValueError(f"{target_name} has fled and can't be targeted")
+    target = state.enemies[target_name]
+    if target.hp == 0:
+        raise ValueError(f"{target_name} is already down")
+
+    # Casting at an enemy is an attack: it starts combat and gives you away
+    begin_combat(state, rng, surprise=state.player_hidden)
+    state.player_hidden = False
+    result = resolve_spell(spell, player, target, rng=rng)
+    if spell.level > 0:
+        player.spell_slots[spell.level] -= 1
+
+    # Open dice for the player's rolls; the target's save is the DM's roll
+    if result.attack is not None:
+        roll = result.attack
+        state.rolls.append(RollEvent(
+            player.name, "spell attack", "1d20", roll.rolls, roll.total - roll.roll, roll.total,
+            detail=f"{name} vs {target_name}: {'HIT' if roll.hit else 'MISS'}"))
+    if result.save is not None:
+        save = result.save
+        state.rolls.append(RollEvent(
+            target_name, "save", "1d20", [save.roll], save.modifier, save.total, visible=False,
+            detail=f"{spell.save_ability} vs DC {spell_save_dc(player)}: "
+                   f"{'success' if save.success else 'failure'}"))
+    if result.damage_rolls:
+        rolled = sum(result.damage_rolls) + spell.bonus
+        detail = name
+        if rolled != result.damage:  # a successful save: half, or nothing
+            detail += f", target takes {result.damage} after its save"
+        state.rolls.append(RollEvent(
+            player.name, "damage", f"{spell.dice_count}d{spell.dice_sides}", result.damage_rolls,
+            spell.bonus, rolled, detail=detail))
+
+    if result.save is not None:
+        outcome = (f"{target_name} resists" if result.save.success else f"{target_name} fails to resist")
+        outcome += f" and takes {result.damage} damage." if result.damage else " and takes no damage."
+    elif result.attack is not None and not result.attack.hit:
+        outcome = "it MISSES. No damage is dealt."
+    else:
+        outcome = f"it HITS for {result.damage} damage."
+    return {
+        "summary": f"{player.name} casts {name} at {target_name}: {outcome}",
+        "damage": result.damage,
+        "target_condition": condition_of(target),
+        "target_down": result.target_down,
+        "slots_left": dict(player.spell_slots),
+    }
+
+
 def handle_not_possible(state: GameState, args: dict, rng) -> dict:
     """Mark the action as refused, so the round doesn't move on."""
     state.action_refused = True
@@ -297,11 +388,12 @@ HANDLERS = {
     "start_combat": handle_start_combat,
     "lookup_rule": handle_lookup_rule,
     "not_possible": handle_not_possible,
+    "cast_spell": handle_cast_spell,
 }
 
 # Tools that are the player DOING something in the game. If every one of them
 # failed this turn (e.g. using an item they don't have), nothing happened
-ACTION_TOOLS = {"attack", "use_item", "roll_check", "start_combat"}
+ACTION_TOOLS = {"attack", "use_item", "roll_check", "start_combat", "cast_spell"}
 
 
 def execute_tool(state: GameState, name: str, args: dict, rng=random) -> str:
