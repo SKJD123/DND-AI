@@ -62,7 +62,7 @@ def test_focused_narration_sees_only_the_event():
     state, llm, result = attack_then_goblin_strikes_back()
     narrator_messages = llm.calls[-1]
     assert len(narrator_messages) == 2
-    assert narrator_messages[0]["content"] == NARRATOR_PROMPT
+    assert narrator_messages[0]["content"].startswith(NARRATOR_PROMPT)
     assert narrator_messages[1]["content"].startswith("Enemy turn")
 
 

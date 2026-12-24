@@ -16,7 +16,8 @@ TOOLS = [
             "name": "roll_check",
             "description": (
                 "Roll a skill check for the player when an action's outcome is "
-                "uncertain. Never invent a result yourself."
+                "uncertain. Never invent a result yourself. A stealth check that "
+                "fails while enemies are near starts combat automatically."
             ),
             "parameters": {
                 "type": "object",
@@ -77,6 +78,37 @@ TOOLS.append(
 )
 
 
+TOOLS.append(
+    {
+        "type": "function",
+        "function": {
+            "name": "lookup_rule",
+            "description": (
+                "Look up how a D&D rule works in the System Reference Document (SRD). "
+                "Use it whenever the player asks about a rule, and before ruling on "
+                "anything you are unsure of. Answer only from the text it returns and "
+                "cite the page, e.g. (SRD p.182). If nothing relevant comes back, say "
+                "the SRD doesn't cover it; never make a rule up."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "question": {
+                        "type": "string",
+                        "description": "The rule question, in the player's own words (any language)",
+                    },
+                },
+                "required": ["question"],
+            },
+        },
+    }
+)
+
+# Long rules are cut so four of them still fit comfortably in the prompt
+MAX_RULE_CHARS = 1200
+NO_RULES_FOUND = "Nothing found in the SRD. Tell the player the SRD doesn't cover this."
+
+
 # Each handler takes the game state, the model's arguments and the dice,
 # and returns a plain dict that can be turned into JSON.
 def handle_roll_check(state: GameState, args: dict, rng) -> dict:
@@ -89,17 +121,32 @@ def handle_roll_check(state: GameState, args: dict, rng) -> dict:
         state.player_hidden = result.total >= HIDE_DC
         output["hidden"] = state.player_hidden
 
+        # Failing to sneak past hostile enemies means they spot you. That is a
+        # rule, so the code marks it; the round then starts combat the same
+        # way as any other time the player is noticed
+        if not state.player_hidden and not state.in_combat and state.active_enemies():
+            state.player_noticed = True
+            output["noticed"] = True
+
     return output
 
 
 def find_enemy(state: GameState, name: str) -> str:
-    """Return the enemy's real name, ignoring case and spaces ("goblin" -> "Goblin")."""
+    """Return the enemy's real name, ignoring case and spaces.
+
+    "goblin" -> "Goblin"; an alias works too: "哥布林" -> "Goblin".
+    """
     wanted = name.strip().lower()
     for real_name in state.enemies:
         if real_name.lower() == wanted:
             return real_name
+    # The player (and so the model) may use another language's name
+    for alias, real_name in state.enemy_aliases.items():
+        if alias.lower() == wanted:
+            return real_name
     # The model only knows names, so list the real ones if it guesses wrong
-    raise ValueError(f"Unknown target: {name}. Choose from {list(state.enemies)}")
+    raise ValueError(f"Unknown target: {name}. Use the exact name, one of "
+                     f"{list(state.enemies)}, and call the tool again")
 
 
 def handle_attack(state: GameState, args: dict, rng) -> dict:
@@ -158,12 +205,37 @@ def handle_start_combat(state: GameState, args: dict, rng) -> dict:
     return {"in_combat": True, "initiative": state.initiative}
 
 
+def handle_lookup_rule(state: GameState, args: dict, rng) -> dict:
+    """Search the SRD and return the rule text with where it came from."""
+    # No rulebook: execute_tool turns the ValueError into an error for the model
+    if state.rulebook is None:
+        raise ValueError("No rulebook is loaded, so rules can't be looked up")
+
+    # Only what the model needs: where the rule is (to cite it) and its text,
+    # cut short so four rules still fit. The search score is left out
+    results = [
+        {
+            "source": " > ".join(hit.chunk.path),
+            "page": hit.chunk.page_start,
+            "text": hit.chunk.text[:MAX_RULE_CHARS],
+        }
+        for hit in state.rulebook(args["question"])
+    ]
+
+    output = {"question": args["question"], "results": results}
+    # Only when nothing was found: say plainly not to make a rule up
+    if not results:
+        output["note"] = NO_RULES_FOUND
+    return output
+
+
 # Maps each tool name to the Python function that runs it
 HANDLERS = {
     "roll_check": handle_roll_check,
     "attack": handle_attack,
     "use_item": handle_use_item,
     "start_combat": handle_start_combat,
+    "lookup_rule": handle_lookup_rule,
 }
 
 
@@ -174,12 +246,14 @@ def execute_tool(state: GameState, name: str, args: dict, rng=random) -> str:
     """
     # A tool the model made up
     if name not in HANDLERS:
-        return json.dumps({"error": f"Unknown tool: {name}. Choose from {list(HANDLERS)}"})
+        return json.dumps({"error": f"Unknown tool: {name}. Choose from {list(HANDLERS)}"},
+                          ensure_ascii=False)
 
     # Bad arguments become an error message the model can fix
     try:
         result = HANDLERS[name](state, args, rng)
     except (ValueError, KeyError) as error:
-        return json.dumps({"error": str(error)})
+        return json.dumps({"error": str(error)}, ensure_ascii=False)
 
-    return json.dumps(result)
+    # ensure_ascii=False keeps Chinese as Chinese, not \u escapes the model must decode
+    return json.dumps(result, ensure_ascii=False)

@@ -1,3 +1,4 @@
+import json
 import random
 import re
 from typing import Callable
@@ -45,17 +46,21 @@ def run_turn(
     rng=random,
     max_steps: int = MAX_STEPS,
     retry_fake_calls: bool = True,
+    tools: list[dict] | None = None,
 ) -> str:
     """Run one player turn and return the DM's text reply.
 
     The player's message must already be in `messages`. The model may call
     tools several times before it answers. `messages` is updated in place.
+    `tools` limits what the model may do (default: every game tool).
     """
+    offered = TOOLS if tools is None else tools
+    allowed = {tool["function"]["name"] for tool in offered}
     retried = False
 
     # Cap the steps so a model that keeps calling tools can't loop forever
     for _ in range(max_steps):
-        reply = chat(messages, TOOLS)
+        reply = chat(messages, offered)
         messages.append(reply)
 
         if not reply["tool_calls"]:
@@ -72,7 +77,14 @@ def run_turn(
         # Run each requested tool and show the model what really happened
         for tool in reply["tool_calls"]:
             name = tool["function"]["name"]
-            result = execute_tool(state, name, tool["function"]["arguments"], rng=rng)
+            # A model can still name a tool it wasn't given; offering a menu
+            # is not enough, the code must refuse what isn't on it
+            if name not in allowed:
+                result = json.dumps({"error": f"{name} is not available now. "
+                                              f"Use only: {sorted(allowed)}"},
+                                    ensure_ascii=False)
+            else:
+                result = execute_tool(state, name, tool["function"]["arguments"], rng=rng)
             messages.append({"role": "tool", "content": result, "tool_name": name})
 
     # The model used every step on tools and never answered

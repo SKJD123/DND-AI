@@ -102,3 +102,20 @@ def test_attack_summary_names_weapon():
     assert "shortsword" in result["summary"]
     assert "HITS for 7 damage" in result["summary"]
 
+
+
+# The player's own language works as a target name
+def test_attack_accepts_chinese_alias():
+    state = make_state()
+    state.enemy_aliases = {"哥布林": "Goblin"}
+    result = json.loads(execute_tool(state, "attack", {"target": "哥布林"},
+                                     rng=SequenceDice(15, 5, 2, 2)))
+    assert "error" not in result
+    assert "Goblin" in result["summary"]
+
+
+# Errors keep Chinese readable, and tell the model to retry with the real name
+def test_unknown_target_error_is_readable():
+    raw = execute_tool(make_state(), "attack", {"target": "兽人"})
+    assert "兽人" in raw
+    assert "call the tool again" in json.loads(raw)["error"]

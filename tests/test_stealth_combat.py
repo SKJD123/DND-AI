@@ -53,7 +53,7 @@ def test_begin_combat_rolls_initiative_once():
     assert state.initiative == first
 
 
-# A stealth total below 15 does not hide the player
+# A stealth total below 15 does not hide the player, and the goblin spots them
 def test_poor_stealth_check_does_not_hide_player():
     state = make_state()
     result = json.loads(execute_tool(state, "roll_check",
@@ -62,6 +62,37 @@ def test_poor_stealth_check_does_not_hide_player():
     assert result["total"] == 10
     assert result["hidden"] is False
     assert state.player_hidden is False
+    assert result["noticed"] is True
+    assert state.player_noticed is True
+
+
+# Hiding successfully does not start combat
+def test_good_stealth_check_does_not_start_combat():
+    state = make_state()
+    result = json.loads(execute_tool(state, "roll_check",
+                                     {"skill": "stealth", "dc": 10},
+                                     rng=SequenceDice(15)))
+    assert "noticed" not in result
+    assert state.player_noticed is False
+
+
+# Failing to hide during combat just means not hidden: no new initiative
+def test_failed_stealth_in_combat_keeps_initiative():
+    state = make_state()
+    state.in_combat = True
+    state.initiative = {"Rogue": 14, "Goblin": 9}
+    result = json.loads(execute_tool(state, "roll_check",
+                                     {"skill": "stealth", "dc": 10},
+                                     rng=SequenceDice(2)))  # one die only: no initiative rolls
+    assert "noticed" not in result
+    assert state.initiative == {"Rogue": 14, "Goblin": 9}
+
+
+# Other checks never start combat
+def test_failed_perception_does_not_start_combat():
+    state = make_state()
+    execute_tool(state, "roll_check", {"skill": "perception", "dc": 20}, rng=SequenceDice(2))
+    assert state.in_combat is False
 
 
 # Attacking from hiding: initiative 10, then 18 and 4 (surprised goblin keeps 4);
