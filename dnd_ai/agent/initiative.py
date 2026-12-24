@@ -1,5 +1,6 @@
 import random
 
+from dnd_ai.agent.rolls import RollEvent
 from dnd_ai.agent.state import GameState
 from dnd_ai.rules.battle import roll_initiative
 
@@ -22,6 +23,22 @@ def begin_combat(state: GameState, rng=random, surprise: bool = False) -> None:
     state.initiative[state.player.name] = roll_initiative(state.player, rng=rng)
     for name in state.active_enemies():
         state.initiative[name] = roll_initiative(state.enemies[name], rng=rng, disadvantage=surprise)
+
+    # The DM rolls for monsters; whether players see those numbers is up to
+    # the table (open_enemy_initiative). Highest first: the turn order
+    order = sorted(state.initiative, key=state.initiative.get, reverse=True)
+    for place, name in enumerate(order, start=1):
+        creature = state.player if name == state.player.name else state.enemies[name]
+        modifier = creature.ability_modifier("dex")
+        total = state.initiative[name]
+        detail = f"(turn {place})"
+        if surprise and name != state.player.name:
+            detail += " surprised"
+        state.rolls.append(RollEvent(
+            name, "initiative", "1d20", [total - modifier], modifier, total,
+            visible=name == state.player.name or state.open_enemy_initiative,
+            detail=detail,
+        ))
 
 
 def enemies_before_player(state: GameState) -> list[str]:

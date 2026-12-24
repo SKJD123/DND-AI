@@ -51,7 +51,8 @@ def test_attack_damages_enemy():
     )
     assert result["hit"] is True
     assert result["damage"] == 7
-    assert result["target_hp"] == 3
+    assert result["target_condition"] == "bloodied"  # 3 of 10 HP; no number for the DM to read out
+    assert "target_hp" not in result
     assert state.enemies["Goblin"].hp == 3
 
 

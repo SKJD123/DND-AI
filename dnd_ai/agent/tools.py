@@ -3,9 +3,11 @@ import random
 from dataclasses import asdict
 
 from dnd_ai.agent.initiative import HIDE_DC, begin_combat
+from dnd_ai.agent.rolls import RollEvent
 from dnd_ai.agent.state import GameState
 from dnd_ai.rules.attack import perform_attack
 from dnd_ai.rules.checks import SKILL_ABILITY, roll_check
+from dnd_ai.rules.health import condition_of
 from dnd_ai.rules.inventory import HEALING_ITEMS, use_item
 
 # The menu the LLM sees: one schema per tool
@@ -104,6 +106,29 @@ TOOLS.append(
     }
 )
 
+TOOLS.append(
+    {
+        "type": "function",
+        "function": {
+            "name": "not_possible",
+            "description": (
+                "The player asked for something their character cannot do at all, "
+                "e.g. casting a spell without being a spellcaster, or using an item "
+                "they don't have. Call this instead of narrating an attempt: their "
+                "turn is not used. Do NOT call it if the player explicitly insists "
+                "on trying anyway - then narrate the attempt failing."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "reason": {"type": "string", "description": "Why the character can't, in a few words"},
+                },
+                "required": ["reason"],
+            },
+        },
+    }
+)
+
 # Long rules are cut so four of them still fit comfortably in the prompt
 MAX_RULE_CHARS = 1200
 NO_RULES_FOUND = "Nothing found in the SRD. Tell the player the SRD doesn't cover this."
@@ -114,6 +139,10 @@ NO_RULES_FOUND = "Nothing found in the SRD. Tell the player the SRD doesn't cove
 def handle_roll_check(state: GameState, args: dict, rng) -> dict:
     result = roll_check(state.player, args["skill"], args["dc"], rng=rng)
     output = asdict(result)
+    state.rolls.append(RollEvent(
+        state.player.name, "check", "1d20", [result.roll], result.modifier, result.total,
+        detail=f"{args['skill']} vs DC {args['dc']}: {'success' if result.success else 'failure'}",
+    ))
 
     # Hiding is a rule: only a stealth total of HIDE_DC or more counts,
     # whatever DC the model chose for the check
@@ -167,6 +196,23 @@ def handle_attack(state: GameState, args: dict, rng) -> dict:
                             advantage=advantage)
     state.player_hidden = False
 
+    # Open dice: the player's own attack and damage rolls
+    roll = result.attack
+    outcome = ("CRITICAL HIT" if roll.critical else "HIT") if roll.hit else "MISS"
+    state.rolls.append(RollEvent(
+        state.player.name, "attack", "1d20", roll.rolls, roll.total - roll.roll, roll.total,
+        detail=f"vs {name}: {outcome}" + (" (advantage)" if advantage else ""),
+    ))
+    if roll.hit:
+        dice_count = state.weapon.dice_count * (2 if roll.critical else 1)
+        sneak = state.player.sneak_attack_dice * (2 if roll.critical else 1) if result.sneak_attack else 0
+        dice = f"{dice_count}d{state.weapon.dice_sides}" + (f"+{sneak}d6" if sneak else "")
+        state.rolls.append(RollEvent(
+            state.player.name, "damage", dice, result.damage_rolls,
+            result.damage - sum(result.damage_rolls), result.damage,
+            detail="(Sneak Attack)" if result.sneak_attack else "",
+        ))
+
     # A plain-English summary, with the real weapon, leaves nothing to invent
     attack = f"{state.player.name} attacks {name} with a {state.weapon.name.lower()}"
     if advantage:
@@ -188,7 +234,10 @@ def handle_attack(state: GameState, args: dict, rng) -> dict:
         "hit": result.attack.hit,
         "critical": result.attack.critical,
         "damage": result.damage,
-        "target_hp": result.target_hp,
+        "damage_rolls": result.damage_rolls,
+        # How the enemy looks, not its HP: the DM describes wounds, it doesn't
+        # read out numbers the players' characters couldn't know
+        "target_condition": condition_of(target),
         "target_down": result.target_down,
     }
 
@@ -229,6 +278,17 @@ def handle_lookup_rule(state: GameState, args: dict, rng) -> dict:
     return output
 
 
+def handle_not_possible(state: GameState, args: dict, rng) -> dict:
+    """Mark the action as refused, so the round doesn't move on."""
+    state.action_refused = True
+    return {
+        "refused": True,
+        "reason": args.get("reason", ""),
+        "note": "Nothing happened and the player's turn is NOT used. Tell them "
+                "plainly why they can't, and ask what they do instead.",
+    }
+
+
 # Maps each tool name to the Python function that runs it
 HANDLERS = {
     "roll_check": handle_roll_check,
@@ -236,7 +296,12 @@ HANDLERS = {
     "use_item": handle_use_item,
     "start_combat": handle_start_combat,
     "lookup_rule": handle_lookup_rule,
+    "not_possible": handle_not_possible,
 }
+
+# Tools that are the player DOING something in the game. If every one of them
+# failed this turn (e.g. using an item they don't have), nothing happened
+ACTION_TOOLS = {"attack", "use_item", "roll_check", "start_combat"}
 
 
 def execute_tool(state: GameState, name: str, args: dict, rng=random) -> str:

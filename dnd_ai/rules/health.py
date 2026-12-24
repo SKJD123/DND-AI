@@ -1,6 +1,23 @@
 from dnd_ai.rules.character import Character
 
 
+def condition_of(character: Character) -> str:
+    """How hurt a creature looks, for the DM to describe instead of its HP.
+
+    "Bloodied" (half HP or fewer) is the 2024 rules' own term; the others are
+    plain descriptions around it.
+    """
+    if character.hp == 0:
+        return "down"
+    if character.hp == character.max_hp:
+        return "unhurt"
+    if character.hp * 2 > character.max_hp:
+        return "wounded"
+    if character.hp * 4 > character.max_hp:
+        return "bloodied"
+    return "near death"
+
+
 def take_damage(character: Character, amount: int) -> int:
     """Reduce the character's HP and return the new HP."""
     # Negative damage would heal the character

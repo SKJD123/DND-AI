@@ -31,6 +31,8 @@ def describe_attack(args: dict, result: dict) -> str:
         return line + "MISS"
     line += "CRITICAL HIT" if result["critical"] else "HIT"
     line += f" for {result['damage']} damage"
+    if result.get("damage_rolls"):
+        line += f" (dice {', '.join(map(str, result['damage_rolls']))})"
     if result.get("sneak_attack"):
         line += " (Sneak Attack)"
     return line

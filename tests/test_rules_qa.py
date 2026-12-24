@@ -115,4 +115,4 @@ def test_enemy_narration_matches_player_language():
                   text("哥布林反击，但没有打中你。"))
     messages = [{"role": "system", "content": "DM"}, {"role": "user", "content": "我攻击哥布林"}]
     run_round(state, messages, llm, rng=SequenceDice(15, 5, 10, 4, 10, 3))
-    assert llm.calls[-1][0]["content"].endswith("Write in Chinese.")
+    assert "Write in Simplified Chinese." in llm.calls[-1][0]["content"]
