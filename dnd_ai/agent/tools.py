@@ -3,8 +3,10 @@ import random
 from dataclasses import asdict
 
 from dnd_ai.agent.initiative import HIDE_DC, begin_combat
+from dnd_ai.agent.language import SPELL_LOCAL_NAMES
 from dnd_ai.agent.rolls import RollEvent
 from dnd_ai.agent.state import GameState
+from dnd_ai.agent.table import Refusal, TableEvent
 from dnd_ai.rules.attack import perform_attack
 from dnd_ai.rules.checks import SKILL_ABILITY, roll_check
 from dnd_ai.rules.health import condition_of
@@ -122,7 +124,8 @@ TOOLS.append(
             "parameters": {
                 "type": "object",
                 "properties": {
-                    "reason": {"type": "string", "description": "Why the character can't, in a few words"},
+                    "reason": {"type": "string", "description": "One short sentence telling the "
+                               "player why not, in their language (it is shown to them)"},
                 },
                 "required": ["reason"],
             },
@@ -138,7 +141,9 @@ TOOLS.append(
             "description": (
                 "The player casts a damage spell they know at one enemy. The code "
                 "checks they know it and have a spell slot, rolls everything and "
-                "applies the damage. Use the spell's English name."
+                "applies the damage. Use the spell's English name. Only cast the "
+                "exact spell the player named: if they don't know it, call "
+                "not_possible - never cast a different spell instead."
             ),
             "parameters": {
                 "type": "object",
@@ -162,7 +167,7 @@ NO_RULES_FOUND = "Nothing found in the SRD. Tell the player the SRD doesn't cove
 def handle_roll_check(state: GameState, args: dict, rng) -> dict:
     result = roll_check(state.player, args["skill"], args["dc"], rng=rng)
     output = asdict(result)
-    state.rolls.append(RollEvent(
+    state.events.append(RollEvent(
         state.player.name, "check", "1d20", [result.roll], result.modifier, result.total,
         detail=f"{args['skill']} vs DC {args['dc']}: {'success' if result.success else 'failure'}",
     ))
@@ -208,9 +213,9 @@ def handle_attack(state: GameState, args: dict, rng) -> dict:
 
     # An enemy that ran away is no longer a valid target
     if name in state.fled:
-        raise ValueError(f"{name} has fled and can't be attacked")
+        raise Refusal(f"{name} has fled and can't be attacked", "target_fled", target=name)
     if target.hp == 0:
-        raise ValueError(f"{name} is already down")
+        raise Refusal(f"{name} is already down", "target_down", target=name)
 
     # Attacking starts combat; attacking from hiding means the enemies are surprised
     begin_combat(state, rng, surprise=state.player_hidden)
@@ -224,7 +229,7 @@ def handle_attack(state: GameState, args: dict, rng) -> dict:
     # Open dice: the player's own attack and damage rolls
     roll = result.attack
     outcome = ("CRITICAL HIT" if roll.critical else "HIT") if roll.hit else "MISS"
-    state.rolls.append(RollEvent(
+    state.events.append(RollEvent(
         state.player.name, "attack", "1d20", roll.rolls, roll.total - roll.roll, roll.total,
         detail=f"vs {name}: {outcome}" + (" (advantage)" if advantage else ""),
     ))
@@ -232,7 +237,7 @@ def handle_attack(state: GameState, args: dict, rng) -> dict:
         dice_count = state.weapon.dice_count * (2 if roll.critical else 1)
         sneak = state.player.sneak_attack_dice * (2 if roll.critical else 1) if result.sneak_attack else 0
         dice = f"{dice_count}d{state.weapon.dice_sides}" + (f"+{sneak}d6" if sneak else "")
-        state.rolls.append(RollEvent(
+        state.events.append(RollEvent(
             state.player.name, "damage", dice, result.damage_rolls,
             result.damage - sum(result.damage_rolls), result.damage,
             detail="(Sneak Attack)" if result.sneak_attack else "",
@@ -268,6 +273,9 @@ def handle_attack(state: GameState, args: dict, rng) -> dict:
 
 
 def handle_use_item(state: GameState, args: dict, rng) -> dict:
+    # None left is the player's problem; a wrong item name is the DM's to fix
+    if args["item"] in HEALING_ITEMS and state.inventory.count(args["item"]) == 0:
+        raise Refusal(f"No {args['item']} left", "no_item", item=args["item"])
     use_item(state.player, state.inventory, args["item"])
     return {"hp": state.player.hp, "max_hp": state.player.max_hp}
 
@@ -303,27 +311,73 @@ def handle_lookup_rule(state: GameState, args: dict, rng) -> dict:
     return output
 
 
+def names_spell(words: str, spell: str) -> bool:
+    """Does the player's message name this spell, in English or their own word?
+
+    Spaces and case don't matter: "firebolt", "Fire bolt" and "火焰箭" all name Fire Bolt.
+    """
+    said = words.lower().replace(" ", "")
+    names = [spell, SPELL_LOCAL_NAMES.get(spell, "")]
+    return any(name and name.lower().replace(" ", "") in said for name in names)
+
+
+# Where a spell comes from, as a bare fact: Burning Hands was once told as the
+# goblin's own hands catching fire. Not a sentence: given "a thin sheet of
+# flame fans out from the caster's own hands", every story copied it, and a
+# Chinese one even kept the English word ("一道火焰 streak")
+SPELL_SOURCE = {
+    # "caster" is game jargon: "caster's hands" still got told as the goblin's
+    "Burning Hands": "player's hands (you)",
+}
+# A rule with nothing in it to copy: an earlier note's "chars and smokes"
+# turned up word for word in the stories
+DAMAGE_NOTE = "Wounds must fit damage_type: fire never cuts or bleeds. No lasting changes."
+
+
+
 def handle_cast_spell(state: GameState, args: dict, rng) -> dict:
     """Check the spell can be cast, cast it, and spend the slot."""
     player = state.player
     if not player.known_spells:
-        raise ValueError(f"{player.name} can't cast spells")
+        raise Refusal(f"{player.name} can't cast spells", "cannot_cast")
+    # What the player can actually cast, offered when a spell is refused
+    castable = [s for s in player.known_spells if s in state.spellbook] or player.known_spells
+    # The English name or the player's own word for it ("火焰箭")
     known = {name.lower(): name for name in player.known_spells}
+    known.update({SPELL_LOCAL_NAMES[name]: name for name in player.known_spells
+                  if name in SPELL_LOCAL_NAMES})
     name = known.get(args["spell"].strip().lower())
     if name is None:
-        raise ValueError(f"{player.name} doesn't know {args['spell']}. Known: {player.known_spells}")
+        # "Fix the call and try again" must not mean "cast another spell": the
+        # DM once turned a Fireball the wizard doesn't know into a Fire Bolt
+        raise Refusal(
+            f"{player.name} doesn't know {args['spell']}, so it is NOT cast. Do not "
+            f"cast a different spell instead: tell the player they don't know it "
+            f"(known: {', '.join(player.known_spells)}).",
+            "spell_unknown", known=castable)
+    # A rule, not the model's judgement: cast only a spell the player named.
+    # Asked for 闪电束 (Lightning Bolt), the DM cast Fire Bolt instead - twice
+    # in two tries, despite the prompt saying never to
+    if state.player_words and not names_spell(state.player_words, name):
+        raise Refusal(
+            f"The player didn't name {name}, so it is NOT cast. Don't pick a spell "
+            f"for them: tell them what they can cast and ask which one they mean "
+            f"(known: {', '.join(player.known_spells)}).",
+            "spell_not_named", known=castable)
     if name not in state.spellbook:  # known, but the game can't cast it yet
-        raise ValueError(f"{name} isn't supported by the game yet")
+        raise Refusal(f"{name} isn't supported by the game yet",
+                      "spell_unsupported", spell=name, known=castable)
     spell = state.spellbook[name]
     if spell.level > 0 and player.spell_slots.get(spell.level, 0) == 0:
-        raise ValueError(f"No level {spell.level} spell slots left")
+        raise Refusal(f"No level {spell.level} spell slots left", "no_slots", level=spell.level)
 
     target_name = find_enemy(state, args["target"])
     if target_name in state.fled:
-        raise ValueError(f"{target_name} has fled and can't be targeted")
+        raise Refusal(f"{target_name} has fled and can't be targeted",
+                      "target_fled", target=target_name)
     target = state.enemies[target_name]
     if target.hp == 0:
-        raise ValueError(f"{target_name} is already down")
+        raise Refusal(f"{target_name} is already down", "target_down", target=target_name)
 
     # Casting at an enemy is an attack: it starts combat and gives you away
     begin_combat(state, rng, surprise=state.player_hidden)
@@ -335,12 +389,12 @@ def handle_cast_spell(state: GameState, args: dict, rng) -> dict:
     # Open dice for the player's rolls; the target's save is the DM's roll
     if result.attack is not None:
         roll = result.attack
-        state.rolls.append(RollEvent(
+        state.events.append(RollEvent(
             player.name, "spell attack", "1d20", roll.rolls, roll.total - roll.roll, roll.total,
             detail=f"{name} vs {target_name}: {'HIT' if roll.hit else 'MISS'}"))
     if result.save is not None:
         save = result.save
-        state.rolls.append(RollEvent(
+        state.events.append(RollEvent(
             target_name, "save", "1d20", [save.roll], save.modifier, save.total, visible=False,
             detail=f"{spell.save_ability} vs DC {spell_save_dc(player)}: "
                    f"{'success' if save.success else 'failure'}"))
@@ -349,7 +403,7 @@ def handle_cast_spell(state: GameState, args: dict, rng) -> dict:
         detail = name
         if rolled != result.damage:  # a successful save: half, or nothing
             detail += f", target takes {result.damage} after its save"
-        state.rolls.append(RollEvent(
+        state.events.append(RollEvent(
             player.name, "damage", f"{spell.dice_count}d{spell.dice_sides}", result.damage_rolls,
             spell.bonus, rolled, detail=detail))
 
@@ -366,12 +420,20 @@ def handle_cast_spell(state: GameState, args: dict, rng) -> dict:
         "target_condition": condition_of(target),
         "target_down": result.target_down,
         "slots_left": dict(player.spell_slots),
+        "damage_type": spell.damage_type,
+        "comes_from": SPELL_SOURCE.get(name, ""),
+        "note": DAMAGE_NOTE,
     }
 
 
 def handle_not_possible(state: GameState, args: dict, rng) -> dict:
     """Mark the action as refused, so the round doesn't move on."""
     state.action_refused = True
+    # The player hears it in the code's words; the DM's reason fills the gap.
+    # A refusal from the rules (e.g. cast_spell) is more exact, so it stays
+    if state.refusal is None:
+        state.refusal = TableEvent("refused", {"reason": "not_possible",
+                                               "text": args.get("reason", "")})
     return {
         "refused": True,
         "reason": args.get("reason", ""),
@@ -395,6 +457,10 @@ HANDLERS = {
 # failed this turn (e.g. using an item they don't have), nothing happened
 ACTION_TOOLS = {"attack", "use_item", "roll_check", "start_combat", "cast_spell"}
 
+# One Action per turn: attacking and casting a spell each use it. Drinking a
+# potion is a Bonus Action in the 2024 rules, so use_item is not on this list
+ONE_ACTION = {"attack", "cast_spell"}
+
 
 def execute_tool(state: GameState, name: str, args: dict, rng=random) -> str:
     """Run one tool call and return its result as a JSON string.
@@ -406,11 +472,25 @@ def execute_tool(state: GameState, name: str, args: dict, rng=random) -> str:
         return json.dumps({"error": f"Unknown tool: {name}. Choose from {list(HANDLERS)}"},
                           ensure_ascii=False)
 
+    # The rules allow one Action a turn. A Fire Bolt was once followed by a
+    # dagger attack in the same turn. This is the DM's mistake, so the player
+    # isn't told; the DM is told to narrate only what already happened
+    if name in ONE_ACTION and state.action_used:
+        return json.dumps({"error": f"{state.player.name} already used their action this turn "
+                                    f"({state.action_used}). Nothing else happens: narrate only "
+                                    f"that action's result."}, ensure_ascii=False)
+
     # Bad arguments become an error message the model can fix
     try:
         result = HANDLERS[name](state, args, rng)
+    except Refusal as refusal:
+        # The rules said no: the DM reads why, the player is told by the code
+        state.refusal = refusal.event
+        return json.dumps({"error": str(refusal)}, ensure_ascii=False)
     except (ValueError, KeyError) as error:
         return json.dumps({"error": str(error)}, ensure_ascii=False)
 
+    if name in ONE_ACTION:
+        state.action_used = name
     # ensure_ascii=False keeps Chinese as Chinese, not \u escapes the model must decode
     return json.dumps(result, ensure_ascii=False)

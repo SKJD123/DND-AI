@@ -6,7 +6,9 @@ Type "quit" to stop.
 from dnd_ai.agent.language import condition_label, player_language
 from dnd_ai.rules.health import condition_of
 from dnd_ai.agent.llm import ollama_chat
-from dnd_ai.agent.round import run_round
+from dnd_ai.agent.rolls import RollEvent
+from dnd_ai.agent.round import local_names, run_round
+from dnd_ai.agent.table import Narration, TableEvent
 from dnd_ai.agent.rules_qa import answer_rule_question, is_rule_question, strip_rule_prefix
 from dnd_ai.agent.scene import SYSTEM_PROMPT, new_game, new_game_from_content, system_prompt
 from dnd_ai.content.db import CONTENT_DB, connect
@@ -62,21 +64,25 @@ while True:
     if DEBUG:
         show_debug(messages[start:])
 
-    # Every roll is recorded as data; the player sees theirs, the DM's stay
-    # behind the screen (shown only in debug mode). A web UI would send
-    # event.to_json() instead of printing
-    for event in state.rolls:
-        if event.visible:
-            print(f"   [dice] {event.text()}")
-        elif DEBUG:
-            print(f"   [DM screen] {event.text()}")
-    state.rolls.clear()
-    if result.enemy_first_reply:
-        print("\nDM:", result.enemy_first_reply)
-    if result.player_reply:
-        print("\nDM:", result.player_reply)
-    if result.enemy_reply:
-        print("DM:", result.enemy_reply)
+    # Everything this round, in the order it happened: table talk, dice and
+    # story. The player sees their own dice; the DM's stay behind the screen
+    # (shown only in debug mode). A web UI would send event.to_json() instead
+    language = player_language(messages)
+    names = local_names(state) if language == "Chinese" else {}
+    for event in result.events:
+        if isinstance(event, TableEvent) and event.kind == "refused":
+            # Why an action didn't happen: the DM says it, in the code's words
+            print("DM:", event.text(language, state.player.name, names))
+        elif isinstance(event, TableEvent):
+            print(f"\n== {event.text(language, state.player.name, names)}")
+        elif isinstance(event, RollEvent):
+            if event.visible:
+                print(f"   [dice] {event.text()}")
+            elif DEBUG:
+                print(f"   [DM screen] {event.text()}")
+        elif isinstance(event, Narration) and event.text:
+            print("DM:", event.text)
+    state.events.clear()
 
     # The player knows their own HP; an enemy only shows how hurt it looks
     enemy = next(iter(state.enemies.values()))

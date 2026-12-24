@@ -28,9 +28,25 @@ class GameState:
     fled: set[str] = field(default_factory=set)  # enemies that ran away
     player_hidden: bool = False  # set by a stealth check of 15+, lost on attacking
     player_noticed: bool = False  # a failed stealth check: enemies spot the player this round
-    action_refused: bool = False  # the DM said the player's action is impossible: no turn used
+    # The player's message this turn, set by run_turn. "" = unknown (a tool
+    # called directly, as in many tests): rules that check it then stand aside
+    player_words: str = ""
+    # Where the scene happens, so stories don't invent a forest or a cave
+    place: str = ""
+    action_refused: bool = False
+    # Why the player's action didn't happen this turn (a TableEvent), shown
+    # instead of the DM's story. Reset by run_turn
+    refusal: object = None
+    # The Action this turn has been used by this tool ("attack"), or "" if not yet
+    action_used: str = ""  # the DM said the player's action is impossible: no turn used
     acted_this_round: list[str] = field(default_factory=list)  # enemies that went this round
-    rolls: list[RollEvent] = field(default_factory=list)  # every die this round, seen or not
+    # Everything the player is shown, in the order it happened: table talk
+    # (TableEvent), dice (RollEvent) and story (Narration). The front end
+    # prints or sends them, then clears the list
+    events: list = field(default_factory=list)
+    combat_round: int = 0  # 1 in the first round of combat
+    round_started: bool = False  # "Round N" has been announced and the round isn't over
+    current_turn: str | None = None  # whose turn was last announced
     # A table choice, not a rule: many tables (and VTTs by default) show every
     # initiative number; others keep the monsters' behind the screen
     open_enemy_initiative: bool = True
@@ -40,6 +56,11 @@ class GameState:
     # Searches the SRD: question -> best chunks. None = no rules lookup in this
     # game (e.g. most tests). Not part of the story, so left out of repr
     rulebook: Callable[[str], list[Hit]] | None = field(default=None, repr=False)
+
+    @property
+    def rolls(self) -> list[RollEvent]:
+        """Just the dice from events, seen or not (a read-only view)."""
+        return [event for event in self.events if isinstance(event, RollEvent)]
 
     def active_enemies(self) -> list[str]:
         """Names of enemies still in the fight: above 0 HP and not fled."""

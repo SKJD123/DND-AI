@@ -1,5 +1,6 @@
 import sqlite3
 
+from dnd_ai.agent.language import SPELL_LOCAL_NAMES
 from dnd_ai.agent.state import GameState
 from dnd_ai.content.loader import load_monster, load_spell, load_weapon
 from dnd_ai.rules.character import Character
@@ -20,10 +21,9 @@ SYSTEM_PROMPT_TEMPLATE = (
     "warn the player about what the game will do next; show it in the world "
     "instead (a creaking board, a guard's head turning). "
     "An attack result's target_condition (unhurt, wounded, bloodied, near death, "
-    "down) tells you how hurt the enemy is: show it in your own words and vary "
-    "them every time - a shallow cut, blood soaking its sleeve, it staggers and "
-    "can barely stand. Plain words like 'moderately hurt' are fine too; never "
-    "repeat the label itself or give numbers. "
+    "down) tells you how hurt the enemy is: show it in your own words, fitting "
+    "the damage type, and vary them every time. Plain words like 'moderately "
+    "hurt' are fine too; never repeat the label itself or give numbers. "
     "Use the tools whenever an outcome is uncertain or an attack or item is used; "
     "any attempt to hurt an enemy, aimed anywhere (its legs, its arm), is an "
     "attack: call attack and never decide a hit or miss yourself; "
@@ -34,10 +34,13 @@ SYSTEM_PROMPT_TEMPLATE = (
     "again, and never describe a failed action as if it worked. "
     "On the player's turn, describe only the player's action and its result; "
     "enemies act in their own turn, so never describe an enemy attacking then. "
+    "Wounds fit the damage: fire burns, a blade cuts. Describe nothing lasting "
+    "the result doesn't state: no enemy falls, kneels or drops its weapon. "
     "Describe results in the story; don't mention numbers unless the player asks. "
     "When the player asks how a rule works, call lookup_rule and answer from its "
     "results only, citing the page like (SRD p.182). "
     "Always reply in the language of the player's latest message. "
+    "Speak to the player as 'you' (你); never write as the player ('I', 我). "
     "If a check result says noticed, the goblin has spotted the player: "
     "describe it turning towards them."
 )
@@ -46,6 +49,10 @@ SYSTEM_PROMPT_TEMPLATE = (
 ROGUE_ABILITIES = "The rogue fights with a shortsword and cannot cast spells."
 SYSTEM_PROMPT = SYSTEM_PROMPT_TEMPLATE.format(
     hero="rogue", enemy="a goblin named Goblin", abilities=ROGUE_ABILITIES)
+
+# Told to the narrator with world events: left to guess, it set the scene in
+# a forest or a cave
+PLACE = "inside a ruined stone watchtower, at the foot of its stairs"
 
 # Other names the player may use for a goblin
 GOBLIN_ALIASES = ("哥布林", "地精")
@@ -57,9 +64,14 @@ def system_prompt(state: GameState) -> str:
     player = state.player
     if player.known_spells:
         slots = ", ".join(f"level {level}: {left}" for level, left in player.spell_slots.items())
+        # "Fire Bolt (火焰箭)": the DM sees exactly which Chinese name is which spell
+        spells = ", ".join(f"{name} ({SPELL_LOCAL_NAMES[name]})" if name in SPELL_LOCAL_NAMES
+                           else name for name in player.known_spells)
         abilities = (f"The {player.name.lower()} fights with a {state.weapon.name.lower()} and "
-                     f"casts spells with cast_spell: {', '.join(player.known_spells)} "
-                     f"(spell slots {slots}; cantrips need none).")
+                     f"casts spells with cast_spell: {spells} "
+                     f"(spell slots {slots}; cantrips need none). These are the only "
+                     f"spells they know: if the player names any other spell, call "
+                     f"not_possible and never cast a known spell in its place.")
     else:
         abilities = (f"The {player.name.lower()} fights with a "
                      f"{state.weapon.name.lower()} and cannot cast spells.")
@@ -80,6 +92,7 @@ def new_game(player_hp: int = 12, goblin_hp: int = 7) -> GameState:
                                      max_hp=goblin_hp, hp=goblin_hp)},
         enemy_weapons={"Goblin": SHORTSWORD},
         enemy_aliases={alias: "Goblin" for alias in GOBLIN_ALIASES},
+        place=PLACE,
     )
 
 
@@ -125,4 +138,5 @@ def new_game_from_content(conn: sqlite3.Connection, monster: str = "Goblin Warri
         enemies={enemy.name: enemy},
         enemy_attacks={enemy.name: attack},
         enemy_aliases={alias: enemy.name for alias in GOBLIN_ALIASES},
+        place=PLACE,
     )

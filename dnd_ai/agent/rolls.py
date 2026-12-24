@@ -28,4 +28,4 @@ class RollEvent:
 
     def to_json(self) -> dict:
         """Plain data for a front end."""
-        return asdict(self)
+        return {"type": "roll", **asdict(self)}

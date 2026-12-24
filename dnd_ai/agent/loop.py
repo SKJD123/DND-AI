@@ -3,6 +3,7 @@ import random
 import re
 from typing import Callable
 
+from dnd_ai.agent.language import CHINESE, SPELL_LOCAL_NAMES, player_language
 from dnd_ai.agent.state import GameState
 from dnd_ai.agent.tools import TOOLS, execute_tool
 
@@ -16,6 +17,87 @@ FAKE_CALL_CORRECTION = (
     "Either call the tool through the tool-calling interface, or reply with "
     "story only. Do not write tool names or arguments in your reply."
 )
+# After reading English tool results, a reply to a Chinese player came out in
+# English (2 of 2 successful spells in the eval)
+LANGUAGE_CORRECTION = "Write it in {language} only (the player writes in {language})."
+
+
+# A Chinese player wrote "我对哥布林战士放火焰箭" and the DM carried on in the
+# same voice: "我用火焰箭击中了哥布林战士" (2 of 2 Chinese spells in the eval)
+VOICE_CORRECTION = (
+    "It speaks as the player ('I' / 我); speak to the player as 'you' (你) instead."
+)
+# A rewrite is its own small call: no history, no tools, just the text and the
+# fixes. Asked inside the conversation, the model wrote the NEXT moment
+# instead ("你迅速后退一步……举起匕首"): the spell itself was gone and the
+# player got actions they never took. Here copying the text is the point
+REWRITE_PROMPT = (
+    "You fix one reply that a Dungeon Master wrote to a player. Change only "
+    "this: {fixes} Keep every event, name and outcome exactly as it is; add "
+    "nothing and drop nothing. Reply with the fixed text only."
+)
+
+
+def glossary(state: GameState) -> str:
+    """The game's names in both languages, for a rewrite that translates.
+
+    An English draft called 火焰箭 a "fiery arrow", and the Chinese rewrite
+    turned that into "燃烧的箭矢"; one goblin's "they" became "他们". A name
+    translated twice drifts, so the rewrite is told the real ones.
+    """
+    pairs = [f"{name} = {SPELL_LOCAL_NAMES[name]}" for name in state.player.known_spells
+             if name in SPELL_LOCAL_NAMES]
+    for alias, real in state.enemy_aliases.items():
+        if CHINESE.search(alias) and not any(pair.startswith(real + " =") for pair in pairs):
+            # "they" for one goblin still came back as 它们: say it plainly
+            pairs.append(f"{real} = {alias} (one creature: it / 它, never 它们)")
+    if not pairs:
+        return ""
+    return ("Names, whatever English words the text uses for them: "
+            + "; ".join(pairs) + ".")
+# Quoted speech may say "I": a goblin shouting "我要杀了你" is fine
+QUOTED = re.compile(r"“[^”]*”|\"[^\"]*\"|「[^」]*」|‘[^’]*’")
+
+
+def speaks_as_player(reply: str) -> bool:
+    """Does the DM write as the player - 我 in Chinese, a sentence opening with "I"?"""
+    outside = QUOTED.sub("", reply)
+    if CHINESE.search(outside):
+        return "我" in outside
+    return bool(re.search(r"(^|[.!?]\s+)I\s", outside))
+
+
+def rewrite_reply(chat: ChatFn, text: str, fixes: list[str], names: str = "") -> str:
+    """The same reply with only the given fixes; the original if the rewrite comes back empty."""
+    system = REWRITE_PROMPT.format(fixes=" ".join(fixes))
+    if names:
+        system += " " + names
+    messages = [{"role": "system", "content": system},
+                {"role": "user", "content": text}]
+    fixed = chat(messages, [])["content"].strip()
+    return fixed or text
+
+
+def wrong_language(reply: str, language: str) -> bool:
+    """A Chinese player got no Chinese at all, or an English player got Chinese."""
+    has_chinese = bool(CHINESE.search(reply))
+    return has_chinese != (language == "Chinese")
+
+
+def written_not_possible(reply: str) -> str | None:
+    """The reason, if the reply is a not_possible call written as text; else None.
+
+    The model never called not_possible for real (0 of 12 in the eval): it
+    wrote "not_possible" as a heading, then a good reason underneath. Rather
+    than hope it learns, the code accepts exactly that form - and only that:
+    the name must open the reply, so a story that mentions it doesn't count.
+    """
+    text = reply.strip()
+    if not text.lower().startswith("not_possible"):
+        return None
+    # "not_possible." once left the player reading "You can't do that: . You..."
+    reason = text[len("not_possible"):].lstrip(" \n:：-*`().。,，").rstrip()
+    return reason.replace("*", "")
 
 
 def looks_like_fake_tool_call(text: str) -> bool:
@@ -58,12 +140,44 @@ def run_turn(
     allowed = {tool["function"]["name"] for tool in offered}
     retried = False
 
+    # What the player said this turn: some rules check the DM against it
+    # (cast_spell: only a spell the player named)
+    state.player_words = next(
+        (m["content"] for m in reversed(messages) if m["role"] == "user"), "")
+    state.refusal = None
+    state.action_used = ""
+
     # Cap the steps so a model that keeps calling tools can't loop forever
     for _ in range(max_steps):
         reply = chat(messages, offered)
         messages.append(reply)
 
         if not reply["tool_calls"]:
+            # not_possible written as text: run it as the call it meant to be
+            reason = written_not_possible(reply["content"])
+            if reason is not None and "not_possible" in allowed:
+                result = execute_tool(state, "not_possible", {"reason": reason}, rng=rng)
+                messages.append({"role": "tool", "content": result,
+                                 "tool_name": "not_possible", "from_text": True})
+                return reason
+
+            # Wrong language or wrong voice: rewritten once, in a separate call
+            # with no tools (a rewrite inside the turn once took a second
+            # action). Both problems in one reply get one rewrite
+            language = player_language(messages)
+            content = reply["content"]
+            fixes = []
+            if content.strip() and wrong_language(content, language):
+                wanted = "Simplified Chinese" if language == "Chinese" else language
+                fixes.append(LANGUAGE_CORRECTION.format(language=wanted))
+            if content.strip() and speaks_as_player(content):
+                fixes.append(VOICE_CORRECTION)
+            if fixes:
+                fixed = rewrite_reply(chat, content, fixes, glossary(state))
+                # The history keeps the fixed text (what the player read) and the original
+                messages[-1] = {**reply, "content": fixed, "rewritten_from": content}
+                return fixed
+
             # A tool call written as text did nothing, so ask once more properly
             if (retry_fake_calls and not retried
                     and looks_like_fake_tool_call(reply["content"])):

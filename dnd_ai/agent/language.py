@@ -15,6 +15,22 @@ CONDITION_LABELS = {
 }
 
 
+# The player's own words for the spells the game knows, used like enemy
+# aliases: the DM prompt lists "Fire Bolt (火焰箭)" and cast_spell accepts either.
+# Plain literal translations, so "火球术" (Fireball) never looks like a match
+SPELL_LOCAL_NAMES = {
+    "Fire Bolt": "火焰箭",
+    "Burning Hands": "燃烧之手",
+    "Magic Missile": "魔法飞弹",
+}
+
+
+# Items, the same way
+ITEM_LOCAL_NAMES = {
+    "Potion of Healing": "治疗药水",
+}
+
+
 def condition_label(condition: str, language: str) -> str:
     """"bloodied" -> "moderately hurt" / "中等伤势"."""
     return CONDITION_LABELS.get(language, CONDITION_LABELS["English"])[condition]

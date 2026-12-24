@@ -2,21 +2,27 @@ import random
 
 from dnd_ai.agent.rolls import RollEvent
 from dnd_ai.agent.state import GameState
+from dnd_ai.agent.table import TableEvent
 from dnd_ai.rules.battle import roll_initiative
 
 # A stealth check of at least this much hides the player (the Hide action's DC)
 HIDE_DC = 15
 
 
-def begin_combat(state: GameState, rng=random, surprise: bool = False) -> None:
+def begin_combat(state: GameState, rng=random, surprise: bool = False,
+                 player_acting: bool = True) -> None:
     """Start combat and roll initiative for everyone, once.
 
     If the player attacks from hiding, the enemies are surprised and roll
-    initiative with disadvantage.
+    initiative with disadvantage. `player_acting`: combat started in the middle
+    of the player's own action (an attack, a spell), so round 1 starts now
+    with the player's turn. False when an enemy noticed the player after
+    their turn: round 1 then starts with the next round.
     """
     # Initiative is rolled once, when combat starts
     if state.in_combat:
         return
+    state.events.append(TableEvent("combat_start"))
 
     # The player rolls first, then each enemy; surprised enemies roll with disadvantage
     state.in_combat = True
@@ -34,11 +40,61 @@ def begin_combat(state: GameState, rng=random, surprise: bool = False) -> None:
         detail = f"(turn {place})"
         if surprise and name != state.player.name:
             detail += " surprised"
-        state.rolls.append(RollEvent(
+        state.events.append(RollEvent(
             name, "initiative", "1d20", [total - modifier], modifier, total,
             visible=name == state.player.name or state.open_enemy_initiative,
             detail=detail,
         ))
+
+    # The order is table talk everyone hears; an enemy's number only if the table shows it
+    state.events.append(TableEvent("initiative", {"order": [
+        (name, state.initiative[name]
+         if name == state.player.name or state.open_enemy_initiative else None)
+        for name in order
+    ]}))
+
+    # The player's own action started the fight, so it is their turn right now
+    # (whatever the order says: they struck first)
+    if player_acting:
+        start_round(state)
+        announce_turn(state, state.player.name, first_strike=True)
+
+
+def start_round(state: GameState) -> None:
+    """Announce the next round of combat, once."""
+    if state.round_started:
+        return
+    state.combat_round += 1
+    state.round_started = True
+    state.events.append(TableEvent("round_start", {"n": state.combat_round}))
+
+
+def announce_turn(state: GameState, name: str, first_strike: bool = False) -> None:
+    """Say whose turn it is, unless it was already said (a refused action keeps the turn)."""
+    if state.current_turn == name:
+        return
+    state.current_turn = name
+    data = {"who": name}
+    if first_strike:
+        data["first_strike"] = True
+    state.events.append(TableEvent("turn_start", data))
+
+
+def end_round(state: GameState) -> None:
+    """Everyone has acted: the next round starts fresh."""
+    state.acted_this_round = []
+    state.round_started = False
+    state.current_turn = None
+
+
+def end_combat(state: GameState) -> None:
+    """No enemy is left fighting: say so, and clear the combat bookkeeping."""
+    if not state.in_combat:
+        return
+    state.in_combat = False
+    state.combat_round = 0
+    end_round(state)
+    state.events.append(TableEvent("combat_end"))
 
 
 def enemies_before_player(state: GameState) -> list[str]:

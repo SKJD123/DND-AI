@@ -84,6 +84,7 @@ def wizard_game():
 
 
 def cast(state, spell, dice):
+    state.action_used = ""  # each cast here is its own turn: one Action each
     return json.loads(execute_tool(state, "cast_spell", {"spell": spell, "target": "Goblin"},
                                    rng=SequenceDice(*dice)))
 
