@@ -6,6 +6,11 @@ Run from the project folder (Ollama must be running):
     python -m evals.narration_eval
     python -m evals.narration_eval --rounds 10 --only baseline
     python -m evals.narration_eval --only qwen3 --lang zh
+    python -m evals.narration_eval --only qwen3 --judge keywords   (the old, free judge)
+
+The enemy narration is judged by an LLM by default: on 52 hand-labelled hard
+cases it made no hit/miss mistakes, where the keyword judge made 23
+(python -m evals.judge_eval).
 
 Every round is also saved to evals/results/ so you can read the stories yourself.
 """
@@ -19,6 +24,7 @@ from pathlib import Path
 from dnd_ai.agent.llm import make_ollama_chat
 from dnd_ai.agent.round import run_round
 from dnd_ai.agent.scene import SYSTEM_PROMPT, new_game
+from evals.llm_judge import llm_says, verdict as story_verdict
 from evals.scoring import (
     copies_condition_label,
     copies_game_text,
@@ -58,10 +64,13 @@ ACTIONS_ZH = [
 RESULTS_DIR = Path("evals/results")
 
 
-def run_config(name, model, focused, retry, narrator_temp, rounds, seed, out, actions=ACTIONS):
+def run_config(name, model, focused, retry, narrator_temp, rounds, seed, out, actions=ACTIONS,
+               judge="llm"):
     """Play `rounds` rounds of combat with one setup and return its counts."""
     chat = make_ollama_chat(model)
     narrator = make_ollama_chat(model, temperature=narrator_temp) if narrator_temp else None
+    # The judge always runs at temperature 0: same story, same verdict
+    judge_chat = make_ollama_chat(temperature=0) if judge == "llm" else None
     # Lots of HP on both sides, so the fight lasts every round
     state = new_game(player_hp=200, goblin_hp=500)
     state.in_combat = True
@@ -104,7 +113,11 @@ def run_config(name, model, focused, retry, narrator_temp, rounds, seed, out, ac
                      "")
         verdict = None
         if result.enemy_reply is not None:
-            verdict = judge_enemy_narration(" HITS " in event, result.enemy_reply)
+            event_hit = " HITS " in event
+            if judge_chat is not None:
+                verdict = story_verdict(llm_says(result.enemy_reply, judge_chat), event_hit)
+            else:
+                verdict = judge_enemy_narration(event_hit, result.enemy_reply)
             counts[verdict] += 1
             counts["numbers"] += mentions_numbers(result.enemy_reply)
             counts["copied"] += copies_game_text(result.enemy_reply)
@@ -132,6 +145,8 @@ def main():
     parser.add_argument("--rounds", type=int, default=20)
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--only", default="", help="run configs whose name contains this")
+    parser.add_argument("--judge", choices=["llm", "keywords"], default="llm",
+                        help="who decides whether a story matches the outcome")
     parser.add_argument("--lang", choices=["en", "zh"], default="en",
                         help="the language the player writes in")
     args = parser.parse_args()
@@ -148,7 +163,8 @@ def main():
             try:
                 counts = run_config(name, model, focused, retry, narrator_temp,
                                     args.rounds, args.seed,
-                                    out, ACTIONS_ZH if args.lang == "zh" else ACTIONS)
+                                    out, ACTIONS_ZH if args.lang == "zh" else ACTIONS,
+                                    judge=args.judge)
             except Exception as error:  # e.g. the model is not pulled yet
                 print(f"  skipped: {error}")
                 continue
