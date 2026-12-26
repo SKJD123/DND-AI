@@ -66,7 +66,7 @@ git clone https://github.com/SKJD123/DND-AI.git
 cd DND-AI
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt   # check the prompt shows (.venv) first
 
 ollama pull qwen3:8b
 ollama pull bge-m3
@@ -79,17 +79,21 @@ python -m scripts.import_content
 python -m scripts.download_srd
 python -m scripts.extract_srd
 python -m scripts.build_chunks
-python -m scripts.build_index
+python -m scripts.build_index      # takes several minutes (about 7 on a laptop)
 
+python -m scripts.doctor           # checks Python, the venv, Ollama, the models and the data
 python -m scripts.play
 ```
+
+If the prompt doesn't show `(.venv)`, the packages go into your global Python
+and every step still seems to work. `python -m scripts.doctor` warns about this.
 
 Start a message with `?` to ask a rules question without using your turn.
 
 ## Test and evaluate
 
 ```
-python -m pytest                    # 479 tests, no LLM needed
+python -m pytest                    # 498 tests, no LLM needed (plain `pytest` works too)
 python -m evals.retrieval_eval      # add --questions evals/heldout_questions.jsonl for the held-out set
 python -m evals.narration_eval      # does the story match the dice?
 python -m evals.judge_eval          # is the LLM judge reliable?
