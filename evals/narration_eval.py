@@ -8,8 +8,9 @@ Run from the project folder (Ollama must be running):
     python -m evals.narration_eval --only qwen3 --lang zh
     python -m evals.narration_eval --only qwen3 --judge keywords   (the old, free judge)
 
-The enemy narration is judged by an LLM by default: on 52 hand-labelled hard
-cases it made no hit/miss mistakes, where the keyword judge made 23
+The enemy narration is judged by an LLM by default: on 286 labelled
+narrations (52 of them by hand) it never confused a hit with a miss, where
+the keyword judge did 23 times
 (python -m evals.judge_eval).
 
 Every round is also saved to evals/results/ so you can read the stories yourself.

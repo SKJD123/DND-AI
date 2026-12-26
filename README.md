@@ -109,5 +109,7 @@ assistance, and I used AI for code review and fixes.
 
 ## Licence and attribution
 
+The code is under the [MIT License](LICENSE).
+
 Game rules and content come from the SRD 5.2.1 by Wizards of the Coast, under
 CC-BY-4.0. See [ATTRIBUTION.md](ATTRIBUTION.md). This is an unofficial fan project.
