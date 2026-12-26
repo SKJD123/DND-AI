@@ -1,6 +1,6 @@
 import json
 
-from fakes import FakeLLM, SequenceDice, text, tool_call
+from tests.fakes import FakeLLM, SequenceDice, text, tool_call
 
 from dnd_ai.agent.initiative import begin_combat, enemies_before_player
 from dnd_ai.agent.round import run_round

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from fakes import FakeLLM, SequenceDice, text, tool_call
+from tests.fakes import FakeLLM, SequenceDice, text, tool_call
 
 from dnd_ai.agent.loop import run_turn
 from dnd_ai.agent.rolls import RollEvent

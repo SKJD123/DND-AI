@@ -1,0 +1,6 @@
+[tool.pytest.ini_options]
+# Tests import the project as "dnd_ai..." and each other as "tests...":
+# put the project root on the path, so plain `pytest` works as well as
+# `python -m pytest` (which adds the current folder by itself)
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,6 +1,6 @@
 import pytest
 
-from fakes import SequenceDice
+from tests.fakes import SequenceDice
 
 from dnd_ai.agent.round import run_enemy_turns
 from dnd_ai.agent.scene import new_game_from_content, system_prompt

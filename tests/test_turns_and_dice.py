@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from fakes import FakeLLM, SequenceDice, text, tool_call
+from tests.fakes import FakeLLM, SequenceDice, text, tool_call
 
 from dnd_ai.agent.dice_log import describe_attack
 from dnd_ai.agent.round import run_round

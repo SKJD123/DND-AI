@@ -1,7 +1,7 @@
 """The counting helpers of evals/behaviour_eval.py: a wrong counter makes the eval lie."""
 import pytest
 
-from fakes import tool_call
+from tests.fakes import tool_call
 
 from dnd_ai.agent.table import Narration, TableEvent
 from evals.behaviour_eval import (BLADE_WOUNDS, LASTING, SPELL_MENTIONS, called, casts, copied_run, echoes,

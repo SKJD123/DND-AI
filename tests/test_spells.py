@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from fakes import SequenceDice
+from tests.fakes import SequenceDice
 
 from dnd_ai.agent.scene import make_hero
 from dnd_ai.agent.state import GameState

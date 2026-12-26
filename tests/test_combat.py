@@ -1,4 +1,4 @@
-from fakes import SequenceDice
+from tests.fakes import SequenceDice
 
 from dnd_ai.rules.combat import roll_attack
 

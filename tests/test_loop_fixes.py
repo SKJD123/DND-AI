@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from fakes import FakeLLM, SequenceDice, text
+from tests.fakes import FakeLLM, SequenceDice, text
 
 from dnd_ai.agent.loop import (LANGUAGE_CORRECTION, REWRITE_PROMPT, VOICE_CORRECTION, glossary,
                                run_turn, speaks_as_player, written_not_possible,

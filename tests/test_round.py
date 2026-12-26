@@ -1,4 +1,4 @@
-from fakes import FakeLLM, SequenceDice, text, tool_call
+from tests.fakes import FakeLLM, SequenceDice, text, tool_call
 
 from dnd_ai.agent.round import NARRATOR_PROMPT, run_round
 from dnd_ai.agent.state import GameState

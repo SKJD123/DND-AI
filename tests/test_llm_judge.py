@@ -1,6 +1,6 @@
 import pytest
 
-from fakes import FakeLLM, text, tool_call
+from tests.fakes import FakeLLM, text, tool_call
 
 from evals.llm_judge import JUDGE_PROMPT, JUDGE_TOOLS, dangerous, keyword_says, llm_says
 

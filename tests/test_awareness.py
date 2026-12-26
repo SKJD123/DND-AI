@@ -1,6 +1,6 @@
 import pytest
 
-from fakes import FakeLLM, SequenceDice, text, tool_call
+from tests.fakes import FakeLLM, SequenceDice, text, tool_call
 
 from dnd_ai.agent.awareness import AWARENESS_TOOLS, enemy_notices
 from dnd_ai.agent.round import run_round
