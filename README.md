@@ -1,5 +1,7 @@
 # DND-AI: an AI Dungeon Master that can't touch the dice
 
+[![tests](https://github.com/SKJD123/DND-AI/actions/workflows/tests.yml/badge.svg)](https://github.com/SKJD123/DND-AI/actions/workflows/tests.yml)
+
 A text-based D&D 5e (2024 rules) game run by a local LLM, in English or Chinese.
 The model tells the story and chooses which tool to call. Tested Python code
 rolls the dice, applies the rules and updates the game state, so the model
