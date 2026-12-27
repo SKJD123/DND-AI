@@ -16,3 +16,5 @@
 {"id": "drowning-en", "lang": "en", "question": "how does drowning work", "expected": ["Suffocation [Hazard]"]}
 {"id": "proficiency-bonus-en", "lang": "en", "question": "is my proficiency bonus always +2", "expected": ["Proficiency Bonus", "Proficiency"]}
 {"id": "rogue-subclasses-en", "lang": "en", "question": "what subclasses does the rogue have", "expected": ["Rogue Subclass: Thief", "Level 3: Rogue Subclass"]}
+{"id": "slots-recover-zh", "lang": "zh", "question": "法术位怎么恢复", "expected": ["Wizard Class Features > Level 1: Spellcasting", "Spell Level > Spell Slots"]}
+{"id": "slots-recover-en", "lang": "en", "question": "how do I get my spell slots back", "expected": ["Wizard Class Features > Level 1: Spellcasting", "Spell Level > Spell Slots"]}

@@ -61,6 +61,9 @@ NOTICE_ANGLES = (
     "the enemy's weapon coming out",
 )
 
+# Tools that only look things up: a turn that used nothing else changed nothing
+RULE_ONLY_TOOLS = {"lookup_rule"}
+
 # Used when the whole conversation is sent instead (the old behaviour)
 INLINE_INSTRUCTION = (
     "Narrate exactly these outcomes in 1-2 sentences. "
@@ -176,6 +179,10 @@ def run_enemy_phase(
         # The code runs the enemy's turn; the result goes in as a world event
         lines = run_enemy_turns(state, rng, chat=enemy_chat, names=[name])
         event = "Enemy turn. These outcomes are final: " + " ".join(lines)
+        # Without the place, a fleeing goblin vanished "into the deep forest"
+        # - from inside a tower
+        if state.place:
+            event += f" Place: {state.place}."
         story = narrate_event(messages, narrator_chat or chat, event, focused_narration,
                               local_names(state), state.player.name)
         state.events.append(Narration(story, about="enemy"))
@@ -288,6 +295,46 @@ def turn_did_nothing(state: GameState, turn_messages: list[dict], reply: str = "
     return looks_like_fake_tool_call(reply)
 
 
+def start_player_turn(
+    state: GameState,
+    messages: list[dict],
+    chat: ChatFn,
+    rng=random,
+    focused_narration: bool = True,
+    enemy_chat: ChatFn | None = None,
+    narrator_chat: ChatFn | None = None,
+) -> RoundResult:
+    """Before the player is asked what they do: open the round, let faster enemies act.
+
+    Call it before asking for the player's action. Otherwise a faster goblin
+    acts only after the player has typed theirs, and the player decides
+    without seeing what it did (found by playing a wizard). run_round then
+    carries on from here: the round is open and those enemies have acted.
+    """
+    first_event = len(state.events)
+    # Nothing to do outside combat, or when it is already the player's turn
+    if not state.in_combat or state.current_turn == state.player.name:
+        return RoundResult("", None, False, events=[])
+
+    start_round(state)
+    before = [name for name in enemies_before_player(state)
+              if name not in state.acted_this_round]
+    first_reply = None
+    if before:
+        first_reply = run_enemy_phase(
+            state, messages, chat, before, rng=rng,
+            focused_narration=focused_narration, enemy_chat=enemy_chat,
+            narrator_chat=narrator_chat,
+        )
+        state.acted_this_round += before
+
+    # Only a player still standing, in a fight still going, gets a turn
+    if state.player.hp > 0 and state.in_combat:
+        announce_turn(state, state.player.name)
+    return RoundResult("", None, state.player.hp == 0, first_reply,
+                       events=state.events[first_event:])
+
+
 def run_round(
     state: GameState,
     messages: list[dict],
@@ -337,6 +384,13 @@ def run_round(
     action = next((m["content"] for m in reversed(messages) if m["role"] == "user"), "")
     turn_start = len(messages)
     reply = run_turn(state, messages, chat, rng=rng, retry_fake_calls=retry_fake_calls)
+
+    # A rules question asked in character ("法术位怎么恢复") during combat is
+    # table talk, not an action: answered, and the turn is still the player's
+    used = {m.get("tool_name") for m in messages[turn_start:] if m["role"] == "tool"}
+    if state.in_combat and used and used <= RULE_ONLY_TOOLS:
+        state.events.append(Narration(reply, about="rules"))
+        return result(reply, None, False, first_reply)
 
     # An impossible action: the round waits for the player's real action, and
     # enemies that already went keep their place. The player is told why by

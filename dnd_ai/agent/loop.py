@@ -3,7 +3,7 @@ import random
 import re
 from typing import Callable
 
-from dnd_ai.agent.language import CHINESE, SPELL_LOCAL_NAMES, player_language
+from dnd_ai.agent.language import CHINESE, ITEM_LOCAL_NAMES, SPELL_LOCAL_NAMES, player_language
 from dnd_ai.agent.state import GameState
 from dnd_ai.agent.tools import TOOLS, execute_tool
 
@@ -51,6 +51,9 @@ def glossary(state: GameState) -> str:
         if CHINESE.search(alias) and not any(pair.startswith(real + " =") for pair in pairs):
             # "they" for one goblin still came back as 它们: say it plainly
             pairs.append(f"{real} = {alias} (one creature: it / 它, never 它们)")
+    for item in state.inventory.items:
+        if item in ITEM_LOCAL_NAMES:
+            pairs.append(f"{item} = {ITEM_LOCAL_NAMES[item]}")
     if not pairs:
         return ""
     return ("Names, whatever English words the text uses for them: "
@@ -65,6 +68,17 @@ def speaks_as_player(reply: str) -> bool:
     if CHINESE.search(outside):
         return "我" in outside
     return bool(re.search(r"(^|[.!?]\s+)I\s", outside))
+
+
+NAMES_CORRECTION = "Use the Chinese names below instead of these English ones: {names}."
+
+
+def untranslated_names(reply: str, language: str, state: GameState) -> list[str]:
+    """The game's English names left inside a Chinese reply ("站着一个 Goblin Warrior")."""
+    if language != "Chinese" or not CHINESE.search(reply):
+        return []
+    names = [*state.enemies, *state.player.known_spells, *state.inventory.items]
+    return [name for name in names if name.lower() in reply.lower()]
 
 
 def rewrite_reply(chat: ChatFn, text: str, fixes: list[str], names: str = "") -> str:
@@ -172,6 +186,9 @@ def run_turn(
                 fixes.append(LANGUAGE_CORRECTION.format(language=wanted))
             if content.strip() and speaks_as_player(content):
                 fixes.append(VOICE_CORRECTION)
+            left = untranslated_names(content, language, state)
+            if left:
+                fixes.append(NAMES_CORRECTION.format(names=", ".join(left)))
             if fixes:
                 fixed = rewrite_reply(chat, content, fixes, glossary(state))
                 # The history keeps the fixed text (what the player read) and the original

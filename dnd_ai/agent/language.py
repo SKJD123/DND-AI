@@ -25,6 +25,12 @@ SPELL_LOCAL_NAMES = {
 }
 
 
+# Monsters, the same way: without one, the DM wrote "楼梯口站着一个 Goblin Warrior"
+MONSTER_LOCAL_NAMES = {
+    "Goblin Warrior": "哥布林战士",
+    "Goblin": "哥布林",
+}
+
 # Items, the same way
 ITEM_LOCAL_NAMES = {
     "Potion of Healing": "治疗药水",

@@ -27,14 +27,24 @@ RULES_PROMPT = (
 )
 
 
+# Typed around the whole message, a quote hid the "?": '"? 法术位怎么恢复"'
+# went to the DM as an in-character action
+QUOTES = "\"'“”‘’「」『』"
+
+
+def unquote(text: str) -> str:
+    """The message without surrounding spaces and quote marks."""
+    return text.strip().strip(QUOTES).strip()
+
+
 def is_rule_question(text: str) -> bool:
-    """Does the message start with a rules-question marker?"""
-    return text.strip().startswith(RULE_PREFIXES)
+    """Does the message start with a rules-question marker, quoted or not?"""
+    return unquote(text).startswith(RULE_PREFIXES)
 
 
 def strip_rule_prefix(text: str) -> str:
     """The question without its marker: "？擒抱怎么算" -> "擒抱怎么算"."""
-    text = text.strip()
+    text = unquote(text)
     for prefix in RULE_PREFIXES:  # "/rule" is checked before "?"
         if text.startswith(prefix):
             return text[len(prefix):].strip()

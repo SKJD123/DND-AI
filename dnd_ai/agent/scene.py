@@ -1,6 +1,6 @@
 import sqlite3
 
-from dnd_ai.agent.language import SPELL_LOCAL_NAMES
+from dnd_ai.agent.language import CHINESE, MONSTER_LOCAL_NAMES, SPELL_LOCAL_NAMES
 from dnd_ai.agent.state import GameState
 from dnd_ai.content.loader import load_monster, load_spell, load_weapon
 from dnd_ai.rules.character import Character
@@ -75,8 +75,22 @@ def system_prompt(state: GameState) -> str:
     else:
         abilities = (f"The {player.name.lower()} fights with a "
                      f"{state.weapon.name.lower()} and cannot cast spells.")
+    # Its Chinese name too, or a Chinese reply keeps the English one
+    local = next((alias for alias, real in state.enemy_aliases.items()
+                  if real == name and CHINESE.search(alias)), None)
+    enemy = f"an enemy called {name}" + (f" ({local} in Chinese)" if local else "")
     return SYSTEM_PROMPT_TEMPLATE.format(hero=player.name.lower(),
-                                         enemy=f"an enemy called {name}", abilities=abilities)
+                                         enemy=enemy, abilities=abilities)
+
+
+def monster_aliases(name: str) -> dict[str, str]:
+    """Other names for a monster, its own Chinese name first: "哥布林战士" -> "Goblin Warrior"."""
+    aliases = {}
+    if name in MONSTER_LOCAL_NAMES:
+        aliases[MONSTER_LOCAL_NAMES[name]] = name
+    for alias in GOBLIN_ALIASES:  # every enemy in this scene is a goblin of some kind
+        aliases.setdefault(alias, name)
+    return aliases
 
 
 def new_game(player_hp: int = 12, goblin_hp: int = 7) -> GameState:
@@ -137,6 +151,6 @@ def new_game_from_content(conn: sqlite3.Connection, monster: str = "Goblin Warri
         inventory=Inventory({"Potion of Healing": 1}),
         enemies={enemy.name: enemy},
         enemy_attacks={enemy.name: attack},
-        enemy_aliases={alias: enemy.name for alias in GOBLIN_ALIASES},
+        enemy_aliases=monster_aliases(enemy.name),
         place=PLACE,
     )

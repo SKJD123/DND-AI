@@ -146,11 +146,12 @@ def test_glossary_for_a_wizard():
         "Goblin = 哥布林 (one creature: it / 它, never 它们).")
 
 
-# A rogue knows no spells; the goblin is still named, and only once
+# A rogue knows no spells; the goblin is still named (only once), and its potion
 def test_glossary_for_a_rogue():
     from dnd_ai.agent.scene import new_game
     assert glossary(new_game()) == ("Names, whatever English words the text uses for them: "
-                                    "Goblin = 哥布林 (one creature: it / 它, never 它们).")
+                                    "Goblin = 哥布林 (one creature: it / 它, never 它们); "
+                                    "Potion of Healing = 治疗药水.")  # its one item, too
 
 
 # Nothing to name: nothing added

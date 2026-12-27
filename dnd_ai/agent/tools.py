@@ -119,7 +119,10 @@ TOOLS.append(
                 "e.g. casting a spell without being a spellcaster, or using an item "
                 "they don't have. Call this instead of narrating an attempt: their "
                 "turn is not used. Do NOT call it if the player explicitly insists "
-                "on trying anyway - then narrate the attempt failing."
+                "on trying anyway - then narrate the attempt failing. Never make up "
+                "a rule: if you aren't sure the rules forbid it, call lookup_rule "
+                "first. Spells can be cast at objects or empty space (cast_spell with "
+                "target 'none')."
             ),
             "parameters": {
                 "type": "object",
@@ -149,7 +152,8 @@ TOOLS.append(
                 "type": "object",
                 "properties": {
                     "spell": {"type": "string", "description": "e.g. Fire Bolt"},
-                    "target": {"type": "string", "description": "The enemy's name"},
+                    "target": {"type": "string", "description": "The enemy's name, or "
+                               "'none' to cast it at an object or empty space"},
                 },
                 "required": ["spell", "target"],
             },
@@ -335,6 +339,10 @@ DAMAGE_NOTE = "Wounds must fit damage_type: fire never cuts or bleeds. No lastin
 
 
 
+# What the DM may pass as the target of a spell cast at no creature
+NO_TARGET = {"", "none", "nothing", "object", "air"}
+
+
 def handle_cast_spell(state: GameState, args: dict, rng) -> dict:
     """Check the spell can be cast, cast it, and spend the slot."""
     player = state.player
@@ -370,6 +378,21 @@ def handle_cast_spell(state: GameState, args: dict, rng) -> dict:
     spell = state.spellbook[name]
     if spell.level > 0 and player.spell_slots.get(spell.level, 0) == 0:
         raise Refusal(f"No level {spell.level} spell slots left", "no_slots", level=spell.level)
+
+    # At a wall, at the air: the spell goes off and the slot is spent, but no
+    # creature is affected. The DM once refused this with a rule it made up
+    # ("this spell only works on living things")
+    if args.get("target", "").strip().lower() in NO_TARGET:
+        if spell.level > 0:
+            player.spell_slots[spell.level] -= 1
+        return {
+            "summary": f"{player.name} casts {name} at no creature: it goes off, "
+                       f"and no creature is affected.",
+            "damage": 0,
+            "slots_left": dict(player.spell_slots),
+            "damage_type": spell.damage_type,
+            "comes_from": SPELL_SOURCE.get(name, ""),
+        }
 
     target_name = find_enemy(state, args["target"])
     if target_name in state.fled:

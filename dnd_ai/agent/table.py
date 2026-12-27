@@ -23,6 +23,7 @@ TEMPLATES = {
         "player_turn": "Your turn.",
         "player_strikes_first": "You struck first, so this is your turn.",
         "combat_end": "Combat is over.",
+        "game_over": "You fall. Game over.",
         # Why an action didn't happen: said by the code, so the story can't
         # claim it worked (a refused Fire Bolt was once narrated as a hit)
         "refused_cannot_cast": "You can't cast spells. What do you do instead?",
@@ -47,6 +48,7 @@ TEMPLATES = {
         "player_turn": "轮到你了。",
         "player_strikes_first": "你先出手，这是你的回合。",
         "combat_end": "战斗结束。",
+        "game_over": "你倒下了。游戏结束。",
         "refused_cannot_cast": "你不会施法。你想怎么做？",
         "refused_spell_unknown": "你还不会这个法术。你会的有：{known}。你想怎么做？",
         "refused_spell_not_named": "你要用哪个法术？你会的有：{known}。",
