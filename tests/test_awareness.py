@@ -17,7 +17,7 @@ from tests.test_round import make_state, start
 def test_enemy_notices_reads_the_choice(reply, noticed):
     llm = FakeLLM(reply)
     assert enemy_notices(make_state(), "Goblin", "I walk in.", "You walk in.", llm) is noticed
-    assert llm.tools_seen == [AWARENESS_TOOLS]
+    assert False
 
 
 # A hidden player can't be noticed, and the model isn't even asked
