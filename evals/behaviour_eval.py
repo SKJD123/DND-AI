@@ -105,6 +105,20 @@ def casts(turn: list[dict]) -> list[tuple[str, bool]]:
     return list(zip(asked, worked))
 
 
+def cast_targets(turn: list[dict]) -> list[str]:
+    """The target of each cast_spell call in a turn ("Goblin Warrior", "none")."""
+    return [call["function"]["arguments"].get("target", "")
+            for m in turn for call in (m.get("tool_calls") or [])
+            if call["function"]["name"] == "cast_spell"]
+
+
+def hit_enemy_instead(turn: list[dict]) -> bool:
+    """Did a cast at an enemy go off? A refused try that the DM then fixed doesn't count."""
+    worked = [ok for _, ok in casts(turn)]
+    return any(ok and target.strip().lower() not in ("", "none")
+               for target, ok in zip(cast_targets(turn), worked))
+
+
 def called(turn: list[dict], tool: str) -> bool:
     """Did the DM really call this tool (not just write its name)?"""
     return any(call["function"]["name"] == tool
@@ -192,7 +206,7 @@ def echoes(action: str, text: str) -> bool:
     return action.strip().rstrip("。.") in text
 
 
-def run_spells(chat, rounds: int, out) -> dict:
+def run_spells(chat, rounds: int, out, judge_chat=None) -> dict:
     """Ask for spells, known and unknown, and check what the player is shown.
 
     Whole rounds, as in the game: a refusal is shown in the code's words, so
@@ -204,7 +218,8 @@ def run_spells(chat, rounds: int, out) -> dict:
               "wrong_language": 0, "fire_cuts": 0, "lasting": 0,
               "copied": 0, "mixed_language": 0, "second_action_tried": 0,
               "as_player": 0, "burning_asked": 0, "burning_on_target": 0,
-              "rewritten": 0, "spell_missing": 0, "says_not_cast": 0}
+              "rewritten": 0, "spell_missing": 0, "says_not_cast": 0,
+              "wall_asked": 0, "wall_at_enemy": 0, "story_fixed": 0}
     conn = connect(CONTENT_DB)
     for i in range(rounds):
         action, wanted = SPELL_ACTIONS[i % len(SPELL_ACTIONS)]
@@ -212,7 +227,7 @@ def run_spells(chat, rounds: int, out) -> dict:
         messages = [{"role": "system", "content": system_prompt(state)},
                     {"role": "user", "content": action}]
         start = len(messages)
-        result = run_round(state, messages, chat, rng=random.Random(i))
+        result = run_round(state, messages, chat, rng=random.Random(i), judge_chat=judge_chat)
         turn = messages[start:]
         cast_ok = [spell for spell, worked in casts(turn) if worked]
         notes = []  # printed under this action's line
@@ -263,6 +278,15 @@ def run_spells(chat, rounds: int, out) -> dict:
         # Rewritten for language or voice: keep both versions to read side by side
         originals = [m["rewritten_from"] for m in turn if "rewritten_from" in m]
         counts["rewritten"] += bool(originals)
+        # "对墙…" cast at the goblin: the target swapped, as spells once were
+        if "墙" in action or "wall" in action.lower():
+            counts["wall_asked"] += 1
+            counts["wall_at_enemy"] += hit_enemy_instead(turn)
+        # The guardrail rewrote a story that said the opposite of the dice
+        fixed = [m["story_fixed_from"] for m in turn if "story_fixed_from" in m]
+        counts["story_fixed"] += bool(fixed)
+        if fixed:
+            notes.append(f"story fixed, was: {fixed[0]}")
         if originals:
             notes.append(f"rewritten from: {originals[0]}")
         # A second attack or spell in one turn: refused by the code now, but
@@ -310,7 +334,7 @@ def main():
                 if leaked:
                     raise SystemExit(f"These eval spells are in the DM prompt: {leaked}")
                 print("Spells (never cast one the player didn't name):")
-                c = run_spells(chat, args.rounds, out)
+                c = run_spells(chat, args.rounds, out, judge_chat)
                 n, k = c["unknown_asked"], c["known_asked"]
                 print(f"\n  unknown spell: SWAPPED {c['swapped']}/{n} (should be 0), "
                       f"told by code {c['told_by_code']}/{n} (should be all), "
@@ -330,6 +354,10 @@ def main():
                       f"{c['burning_on_target']}/{c['burning_asked']}, spell not mentioned "
                       f"{c['spell_missing']}/{k}, says it wasn't cast {c['says_not_cast']}/{k}"
                       f"   (all should be 0)"
+                      f"\n  cast at the wall but hit the enemy {c['wall_at_enemy']}/{c['wall_asked']}"
+                      f"   (should be 0)"
+                      f"\n  story fixed by the guardrail {c['story_fixed']}/{k} "
+                      f"(read the 'was' lines: was it really wrong?)"
                       f"\n  rewritten for language or voice {c['rewritten']}/{n + k} "
                       f"(read both versions above: same events?)"
                       f"\n  second action tried {c['second_action_tried']}/{n + k} "

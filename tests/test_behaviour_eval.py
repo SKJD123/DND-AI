@@ -4,7 +4,8 @@ import pytest
 from tests.fakes import tool_call
 
 from dnd_ai.agent.table import Narration, TableEvent
-from evals.behaviour_eval import (BLADE_WOUNDS, LASTING, NOT_CAST, SPELL_MENTIONS, called, casts, copied_run, echoes,
+from evals.behaviour_eval import (BLADE_WOUNDS, LASTING, NOT_CAST, SPELL_MENTIONS, called,
+                                  cast_targets, hit_enemy_instead, casts, copied_run, echoes,
                                   english_in_chinese, flames_from_target, has_any, mentions_wound,
                                   shown_to_player)
 
@@ -119,3 +120,18 @@ def test_burning_hands_mentioned(story, named):
 ])
 def test_not_cast_words(story, not_cast):
     assert has_any(story, NOT_CAST) is not_cast
+
+
+# Aimed at the wall: a refused try at the goblin, fixed to 'none', is no swap
+def test_hit_enemy_instead():
+    refused_then_fixed = [
+        tool_call("cast_spell", spell="Burning Hands", target="Goblin Warrior"),
+        {"role": "tool", "tool_name": "cast_spell", "content": '{"error": "aimed at an object"}'},
+        tool_call("cast_spell", spell="Burning Hands", target="none"),
+        {"role": "tool", "tool_name": "cast_spell", "content": '{"summary": "IS cast"}'},
+    ]
+    assert cast_targets(refused_then_fixed) == ["Goblin Warrior", "none"]
+    assert hit_enemy_instead(refused_then_fixed) is False
+    swapped = [tool_call("cast_spell", spell="Burning Hands", target="Goblin Warrior"),
+               {"role": "tool", "tool_name": "cast_spell", "content": '{"summary": "takes 8"}'}]
+    assert hit_enemy_instead(swapped) is True

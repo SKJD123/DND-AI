@@ -1,5 +1,6 @@
 import json
 import random
+import re
 from dataclasses import asdict
 
 from dnd_ai.agent.initiative import HIDE_DC, begin_combat
@@ -210,7 +211,34 @@ def find_enemy(state: GameState, name: str) -> str:
                      f"{list(state.enemies)}, and call the tool again")
 
 
+# Things a player may aim at that aren't creatures. "对墙连续释放两次燃烧之手"
+# was cast at the goblin instead: it started a fight the player never chose
+OBJECT_WORDS = ("墙", "地面", "地上", "天花板", "空中", "门", "楼梯", "柱子", "石头",
+                "wall", "walls", "floor", "ground", "ceiling", "air", "door", "stairs",
+                "pillar", "rock")
+
+
+def aims_at_object(state: GameState) -> bool:
+    """Did the player name an object as the target, and no enemy?
+
+    Naming no target at all ("放火焰箭") still means the enemy: with one enemy
+    in sight that's how people talk. English words count whole ("air" is not
+    in "stairs"), Chinese ones anywhere.
+    """
+    said = state.player_words.lower()
+    if not said:
+        return False
+    names = [*state.enemies, *state.enemy_aliases]
+    if any(name.lower() in said for name in names):
+        return False
+    english = set(re.findall(r"[a-z]+", said))
+    return any(word in english if word.isascii() else word in said for word in OBJECT_WORDS)
+
+
 def handle_attack(state: GameState, args: dict, rng) -> dict:
+    if aims_at_object(state):
+        raise ValueError(f"The player aimed at an object, not at {args['target']}: "
+                         f"don't attack it; narrate what they do instead.")
     # Small spelling differences in the name should not make an attack fail
     name = find_enemy(state, args["target"])
     target = state.enemies[name]
@@ -411,6 +439,9 @@ def handle_cast_spell(state: GameState, args: dict, rng) -> dict:
             "comes_from": SPELL_SOURCE.get(name, ""),
         }
 
+    if aims_at_object(state):
+        raise ValueError(f"The player aimed at an object, not at {args['target']}: "
+                         f"cast it with target 'none'.")
     target_name = find_enemy(state, args["target"])
     if target_name in state.fled:
         raise Refusal(f"{target_name} has fled and can't be targeted",

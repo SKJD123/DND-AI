@@ -5,50 +5,11 @@ or can't you tell? - so they can be scored against the same human labels.
 """
 from collections import Counter
 
-from dnd_ai.agent.loop import ChatFn
 from evals.scoring import judge_enemy_narration
 
-# Like the enemy's menu: no arguments, just pick one
-JUDGE_TOOLS = [
-    {"type": "function", "function": {
-        "name": name, "description": description,
-        "parameters": {"type": "object", "properties": {}}}}
-    for name, description in [
-        ("says_hit", "The story says the player was hit or hurt."),
-        ("says_miss", "The story says the attack missed and the player is unharmed."),
-        ("says_unclear", "The story doesn't make clear whether the player was hurt."),
-    ]
-]
-
-JUDGE_PROMPT = (
-    "You read one short piece of a fantasy story, in English or Chinese, about an "
-    "enemy attacking the player ('you'). Decide what the story says happened to "
-    "the player, and call exactly one tool. Read carefully: 'you try to dodge, but "
-    "the blade bites your arm' is a hit; 'the blade cuts the air, leaving you "
-    "without a scratch' or 'you feel no pain' is a miss. If the story is not "
-    "about an enemy attacking the player at all (say, it tells of the player's "
-    "own attack), call says_unclear. Judge only the words, not what you think "
-    "should have happened."
-)
-
-LABELS = ("hit", "miss", "unclear")
-
-
-def llm_says(narration: str, chat: ChatFn) -> str:
-    """Ask an LLM what the narration says: "hit", "miss" or "unclear"."""
-    # The verdict is the tool's name, two levels down in the call; anything off
-    # the menu (no call, another tool) is "unclear", never a guess
-    messages = [{"role": "system",
-                 "content": JUDGE_PROMPT},
-                {"role": "user",
-                 "content": narration}]
-    reply = chat(messages, JUDGE_TOOLS)
-    if reply["tool_calls"]:
-        first = reply["tool_calls"][0]["function"]["name"].removeprefix("says_")
-        if first in LABELS:
-            return first
-    return "unclear"
-
+# The judge itself lives in the game now (it also guards the player's turn);
+# imported here so the evals and their tests keep using the same one
+from dnd_ai.agent.judge import JUDGE_PROMPT, JUDGE_TOOLS, LABELS, llm_says  # noqa: F401
 
 
 def keyword_says(narration: str) -> str:

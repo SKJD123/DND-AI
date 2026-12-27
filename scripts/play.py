@@ -5,7 +5,7 @@ Type "quit" to stop.
 """
 from dnd_ai.agent.language import condition_label, player_language
 from dnd_ai.rules.health import condition_of
-from dnd_ai.agent.llm import ollama_chat
+from dnd_ai.agent.llm import make_ollama_chat, ollama_chat
 from dnd_ai.agent.rolls import RollEvent
 from dnd_ai.agent.round import local_names, run_round, start_player_turn
 from dnd_ai.agent.table import Narration, TableEvent
@@ -16,6 +16,10 @@ from dnd_ai.rag.rulebook import load_rulebook
 
 # Show what the code actually did, so you can compare it with the story
 DEBUG = True
+
+# Checks each story of your attack against the dice; at temperature 0 the
+# same story always gets the same verdict
+judge_chat = make_ollama_chat(temperature=0)
 
 # The enemy comes from the content database when it has been built
 if CONTENT_DB.exists():
@@ -42,6 +46,11 @@ def show_debug(new_messages: list[dict]) -> None:
             print(f"   (tool result) {message['content']}")
         elif message["role"] == "system":
             print(f"   (event) {message['content']}")
+        # Rewritten before you saw it: the first draft, to compare
+        for key, label in (("rewritten_from", "rewritten from"),
+                           ("story_fixed_from", "story fixed, was")):
+            if key in message:
+                print(f"   ({label}) {message[key]}")
 
 
 def show_events(events: list) -> None:
@@ -115,7 +124,8 @@ while True:
 
     messages.append({"role": "user", "content": action})
     start = len(messages)
-    result = run_round(state, messages, ollama_chat, enemy_chat=ollama_chat)
+    result = run_round(state, messages, ollama_chat, enemy_chat=ollama_chat,
+                       judge_chat=judge_chat)
     if DEBUG:
         show_debug(messages[start:])
     show_events(result.events)

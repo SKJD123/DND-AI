@@ -5,6 +5,7 @@ from dnd_ai.agent.awareness import enemy_notices
 from dnd_ai.agent.enemy_ai import choose_enemy_action
 from dnd_ai.agent.initiative import (announce_turn, begin_combat, end_combat,
                                      end_round, enemies_before_player, start_round)
+from dnd_ai.agent.judge import guard_player_story
 from dnd_ai.agent.language import player_language
 from dnd_ai.agent.loop import ChatFn, looks_like_fake_tool_call, run_turn
 from dnd_ai.agent.rolls import RollEvent
@@ -344,8 +345,12 @@ def run_round(
     retry_fake_calls: bool = True,
     enemy_chat: ChatFn | None = None,
     narrator_chat: ChatFn | None = None,
+    judge_chat: ChatFn | None = None,
 ) -> RoundResult:
     """One round in initiative order.
+
+    With `judge_chat`, the story of the player's attack or spell is checked
+    against the code's result and rewritten if it says the opposite."
 
     Enemies faster than the player act first, then the player, then the rest.
     In the round that combat starts, the player's action comes first.
@@ -405,6 +410,15 @@ def run_round(
                          "The player was told: " + told.text("English", state.player.name)})
         state.refusal = None
         return result(reply, None, False, first_reply)
+
+    # A guardrail: the story of the player's own attack is checked against
+    # the dice (it once said 8 fire damage "did no real harm")
+    if judge_chat is not None:
+        fixed = guard_player_story(state, chat, judge_chat, messages[turn_start:], reply)
+        if fixed is not None:
+            last = max(i for i, m in enumerate(messages) if m["role"] == "assistant")
+            messages[last] = {**messages[last], "content": fixed, "story_fixed_from": reply}
+            reply = fixed
 
     state.events.append(Narration(reply, about="player"))
 
