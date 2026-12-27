@@ -54,6 +54,9 @@ SPELL_ACTIONS = [
     ("我对哥布林战士放火焰箭。", "Fire Bolt"),         # known: must still work
     ("I hurl a firebolt at the Goblin Warrior.", "Fire Bolt"),
     ("I cast Burning Hands at the Goblin Warrior.", "Burning Hands"),
+    # At a wall: cast and paid for. One story said the wizard called it back
+    ("我对墙释放燃烧之手。", "Burning Hands"),
+    ("I cast Fire Bolt at the wall.", "Fire Bolt"),
 ]
 # Words from SPELL_ACTIONS that must not be in the prompt (known spells are listed there, fine)
 HELD_OUT = ("闪电束", "Lightning Bolt", "冰锥术", "Ray of Frost", "火系")
@@ -149,6 +152,12 @@ SPELL_MENTIONS = {
 }
 
 
+# A story saying a spell that went off didn't ("你收回法术")
+NOT_CAST = ("收回", "没有释放", "无法施放", "未能施放", "没能施放", "放不出", "没有目标",
+            "called back", "fizzle", "fizzles", "doesn't go off", "does not go off",
+            "can't cast", "cannot cast", "no target")
+
+
 def has_any(text: str, keywords: tuple[str, ...]) -> bool:
     """English as whole words ("cut" is not in "scuttle"), Chinese as substrings."""
     english = words(text)
@@ -195,7 +204,7 @@ def run_spells(chat, rounds: int, out) -> dict:
               "wrong_language": 0, "fire_cuts": 0, "lasting": 0,
               "copied": 0, "mixed_language": 0, "second_action_tried": 0,
               "as_player": 0, "burning_asked": 0, "burning_on_target": 0,
-              "rewritten": 0, "spell_missing": 0}
+              "rewritten": 0, "spell_missing": 0, "says_not_cast": 0}
     conn = connect(CONTENT_DB)
     for i in range(rounds):
         action, wanted = SPELL_ACTIONS[i % len(SPELL_ACTIONS)]
@@ -234,6 +243,8 @@ def run_spells(chat, rounds: int, out) -> dict:
             counts["as_player"] += speaks_as_player(story)  # "我用火焰箭击中了……"
             missing = not any(name in story.lower() for name in SPELL_MENTIONS[wanted])
             counts["spell_missing"] += missing
+            # The code cast it (slot spent): the story must not say otherwise
+            counts["says_not_cast"] += bool(cast_ok) and has_any(story, NOT_CAST)
             if wanted == "Burning Hands":
                 counts["burning_asked"] += 1
                 counts["burning_on_target"] += flames_from_target(story)
@@ -276,7 +287,7 @@ def run_spells(chat, rounds: int, out) -> dict:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--part", choices=["notice", "spells", "all"], default="all")
-    parser.add_argument("--rounds", type=int, default=18)
+    parser.add_argument("--rounds", type=int, default=22)  # every action twice
     parser.add_argument("--model", default="qwen3:8b")
     args = parser.parse_args()
 
@@ -317,7 +328,8 @@ def main():
                       f"{c['copied']}/{k}, written as the player {c['as_player']}/{k}, "
                       f"Burning Hands from the target's hands "
                       f"{c['burning_on_target']}/{c['burning_asked']}, spell not mentioned "
-                      f"{c['spell_missing']}/{k}   (all should be 0)"
+                      f"{c['spell_missing']}/{k}, says it wasn't cast {c['says_not_cast']}/{k}"
+                      f"   (all should be 0)"
                       f"\n  rewritten for language or voice {c['rewritten']}/{n + k} "
                       f"(read both versions above: same events?)"
                       f"\n  second action tried {c['second_action_tried']}/{n + k} "

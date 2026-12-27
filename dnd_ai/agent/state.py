@@ -38,7 +38,9 @@ class GameState:
     # instead of the DM's story. Reset by run_turn
     refusal: object = None
     # The Action this turn has been used by this tool ("attack"), or "" if not yet
-    action_used: str = ""  # the DM said the player's action is impossible: no turn used
+    action_used: str = ""
+    # The last spell the player cast, so "再来一次" (again) can mean it
+    last_spell: str = ""  # the DM said the player's action is impossible: no turn used
     acted_this_round: list[str] = field(default_factory=list)  # enemies that went this round
     # Everything the player is shown, in the order it happened: table talk
     # (TableEvent), dice (RollEvent) and story (Narration). The front end

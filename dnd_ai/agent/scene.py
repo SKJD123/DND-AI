@@ -41,6 +41,8 @@ SYSTEM_PROMPT_TEMPLATE = (
     "results only, citing the page like (SRD p.182). "
     "Always reply in the language of the player's latest message. "
     "Speak to the player as 'you' (你); never write as the player ('I', 我). "
+    "Never write the player's thoughts, feelings or next moves: describe only "
+    "what they said they do and what happens. "
     "If a check result says noticed, the goblin has spotted the player: "
     "describe it turning towards them."
 )

@@ -106,7 +106,8 @@ def test_cast_spell_at_no_creature():
     state.player_words = "对墙释放燃烧之手"
     result = json.loads(execute_tool(state, "cast_spell", {"spell": "Burning Hands", "target": "none"},
                                      rng=SequenceDice()))
-    assert result["damage"] == 0 and "no creature is affected" in result["summary"]
+    # Said plainly: "at no creature" was once told as the spell called back
+    assert result["damage"] == 0 and "The spell IS cast and the slot is spent" in result["summary"]
     assert state.player.spell_slots == {1: 1}
     assert state.enemies["Goblin"].hp == 20 and state.in_combat is False
     assert state.action_used == "cast_spell"  # it is still the turn's action
@@ -217,3 +218,67 @@ def test_enemy_turn_event_has_the_place():
 ])
 def test_game_over_text(language, words):
     assert TableEvent("game_over").text(language) == words
+
+
+# --- 7. after playing again: two casts out of combat, "again", no made-up thoughts --
+
+# "连续释放两次": outside combat there are no turns, so both casts happen
+def test_two_casts_outside_combat():
+    state = wizard_with_burning_hands()
+    state.player_words = "对墙连续释放两次燃烧之手"
+    for _ in range(2):
+        result = json.loads(execute_tool(state, "cast_spell",
+                                         {"spell": "Burning Hands", "target": "none"}, rng=SequenceDice()))
+        assert "error" not in result
+    assert state.player.spell_slots == {1: 0}
+
+
+# In combat it is still one Action a turn
+def test_two_casts_in_combat_are_refused():
+    state = wizard_with_burning_hands()
+    state.in_combat = True
+    args = {"spell": "Burning Hands", "target": "none"}
+    execute_tool(state, "cast_spell", args, rng=SequenceDice())
+    second = json.loads(execute_tool(state, "cast_spell", args, rng=SequenceDice()))
+    assert "already used their action" in second["error"]
+    assert state.player.spell_slots == {1: 1}
+
+
+@pytest.mark.parametrize("words, last, spell, allowed", [
+    ("再来一次", "Burning Hands", "Burning Hands", True),     # the case from the game
+    ("again", "Burning Hands", "Burning Hands", True),
+    ("再放一个", "Fire Bolt", "Fire Bolt", True),
+    ("再来一次", "", "Burning Hands", False),                  # nothing cast yet
+    ("再来一次", "Fire Bolt", "Burning Hands", False),         # "again" is the LAST spell only
+    ("攻击它", "Burning Hands", "Burning Hands", False),       # vague: still has to be named
+])
+def test_asking_again(words, last, spell, allowed):
+    state = wizard_with_burning_hands()
+    state.player_words, state.last_spell = words, last
+    result = json.loads(execute_tool(state, "cast_spell", {"spell": spell, "target": "none"},
+                                     rng=SequenceDice()))
+    assert ("error" not in result) is allowed
+
+
+# Every cast that goes off is remembered, at a creature or at a wall
+def test_last_spell_is_remembered():
+    state = wizard_with_burning_hands()
+    execute_tool(state, "cast_spell", {"spell": "Burning Hands", "target": "none"}, rng=SequenceDice())
+    assert state.last_spell == "Burning Hands"
+    state.action_used = ""
+    execute_tool(state, "cast_spell", {"spell": "Fire Bolt", "target": "Goblin"},
+                 rng=SequenceDice(10, 5, 15, 7))
+    assert state.last_spell == "Fire Bolt"
+
+
+# A refused cast is not the last spell
+def test_refused_cast_is_not_remembered():
+    state = wizard_with_burning_hands()
+    state.player.spell_slots = {1: 0}
+    execute_tool(state, "cast_spell", {"spell": "Burning Hands", "target": "none"}, rng=SequenceDice())
+    assert state.last_spell == ""
+
+
+# "你意识到这并非有效的攻击方式": the DM is told not to write the player's thoughts
+def test_prompt_forbids_writing_the_players_thoughts():
+    assert "Never write the player's thoughts" in system_prompt(wizard_game())

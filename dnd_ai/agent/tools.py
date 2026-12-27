@@ -343,6 +343,18 @@ DAMAGE_NOTE = "Wounds must fit damage_type: fire never cuts or bleeds. No lastin
 NO_TARGET = {"", "none", "nothing", "object", "air"}
 
 
+# "再来一次" names no spell, but it means the last one. Only these words count,
+# so a vague "attack it" still can't become whatever spell the DM picks
+REPEAT_WORDS = ("再来", "再一次", "再放", "再施放", "再释放", "again", "repeat", "once more",
+                "same spell")
+
+
+def asks_again(state: GameState, spell: str) -> bool:
+    """Is the player asking to cast the spell they cast last, without naming it?"""
+    said = state.player_words.lower()
+    return spell == state.last_spell and any(word in said for word in REPEAT_WORDS)
+
+
 def handle_cast_spell(state: GameState, args: dict, rng) -> dict:
     """Check the spell can be cast, cast it, and spend the slot."""
     player = state.player
@@ -366,7 +378,8 @@ def handle_cast_spell(state: GameState, args: dict, rng) -> dict:
     # A rule, not the model's judgement: cast only a spell the player named.
     # Asked for 闪电束 (Lightning Bolt), the DM cast Fire Bolt instead - twice
     # in two tries, despite the prompt saying never to
-    if state.player_words and not names_spell(state.player_words, name):
+    if state.player_words and not (names_spell(state.player_words, name)
+                                   or asks_again(state, name)):
         raise Refusal(
             f"The player didn't name {name}, so it is NOT cast. Don't pick a spell "
             f"for them: tell them what they can cast and ask which one they mean "
@@ -385,9 +398,13 @@ def handle_cast_spell(state: GameState, args: dict, rng) -> dict:
     if args.get("target", "").strip().lower() in NO_TARGET:
         if spell.level > 0:
             player.spell_slots[spell.level] -= 1
+        state.last_spell = name
+        # "at no creature" was read as "no target": the story said the wizard
+        # called the spell back, while the slot was already spent. Say it plainly
         return {
-            "summary": f"{player.name} casts {name} at no creature: it goes off, "
-                       f"and no creature is affected.",
+            "summary": f"The spell IS cast and the slot is spent: {player.name}'s {name} "
+                       f"hits an object or empty space, and no creature is harmed. "
+                       f"Describe it going off.",
             "damage": 0,
             "slots_left": dict(player.spell_slots),
             "damage_type": spell.damage_type,
@@ -408,6 +425,7 @@ def handle_cast_spell(state: GameState, args: dict, rng) -> dict:
     result = resolve_spell(spell, player, target, rng=rng)
     if spell.level > 0:
         player.spell_slots[spell.level] -= 1
+    state.last_spell = name
 
     # Open dice for the player's rolls; the target's save is the DM's roll
     if result.attack is not None:
@@ -498,7 +516,9 @@ def execute_tool(state: GameState, name: str, args: dict, rng=random) -> str:
     # The rules allow one Action a turn. A Fire Bolt was once followed by a
     # dagger attack in the same turn. This is the DM's mistake, so the player
     # isn't told; the DM is told to narrate only what already happened
-    if name in ONE_ACTION and state.action_used:
+    # Only in combat: outside it there are no turns, and "cast it twice at the
+    # wall" is just two casts, one after the other (each spending its slot)
+    if name in ONE_ACTION and state.action_used and state.in_combat:
         return json.dumps({"error": f"{state.player.name} already used their action this turn "
                                     f"({state.action_used}). Nothing else happens: narrate only "
                                     f"that action's result."}, ensure_ascii=False)

@@ -4,7 +4,7 @@ import pytest
 from tests.fakes import tool_call
 
 from dnd_ai.agent.table import Narration, TableEvent
-from evals.behaviour_eval import (BLADE_WOUNDS, LASTING, SPELL_MENTIONS, called, casts, copied_run, echoes,
+from evals.behaviour_eval import (BLADE_WOUNDS, LASTING, NOT_CAST, SPELL_MENTIONS, called, casts, copied_run, echoes,
                                   english_in_chinese, flames_from_target, has_any, mentions_wound,
                                   shown_to_player)
 
@@ -108,3 +108,14 @@ def test_flames_from_target(story, wrong):
 ])
 def test_burning_hands_mentioned(story, named):
     assert any(name in story.lower() for name in SPELL_MENTIONS["Burning Hands"]) is named
+
+
+# The story from the game, and ones that describe the spell going off
+@pytest.mark.parametrize("story, not_cast", [
+    ("就在即将释放的瞬间，你意识到没有目标无法施放燃烧之手。你收回法术。", True),
+    ("The flames fizzle out before they leave your hands.", True),
+    ("火焰在墙上燃起，留下一道焦黑的痕迹。", False),
+    ("A bolt of fire scorches the stone wall.", False),
+])
+def test_not_cast_words(story, not_cast):
+    assert has_any(story, NOT_CAST) is not_cast
