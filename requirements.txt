@@ -1,4 +1,4 @@
-numpy
-ollama
-pdfplumber
-pytest
+numpy==2.4.6
+ollama==0.6.5
+pdfplumber==0.11.11
+pytest==9.2.0

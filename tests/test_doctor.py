@@ -7,8 +7,9 @@ from scripts.doctor import (Check, base_name, check_files, check_ollama, check_p
 
 # Versions compare as numbers: 3.9 is older than 3.10, though "3.9" > "3.10" as text
 @pytest.mark.parametrize("version, ok", [
-    ((3, 10, 0), True),
+    ((3, 11, 0), True),
     ((3, 11, 7), True),   # the clean install's Python
+    ((3, 10, 12), False),  # too old for numpy 2.4
     ((3, 9, 18), False),
     ((2, 7, 18), False),
     ((4, 0), True),
@@ -16,7 +17,7 @@ from scripts.doctor import (Check, base_name, check_files, check_ollama, check_p
 def test_check_python(version, ok):
     check = check_python(version)
     assert check.ok is ok
-    assert check.fix == "Install Python 3.10 or newer"
+    assert check.fix == "Install Python 3.11 or newer"
 
 
 # The clean install's mistake: no venv. A warning, not a failure (CI has no venv)

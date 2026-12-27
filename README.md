@@ -61,7 +61,7 @@ player message
 
 ## Run it
 
-You need Python 3.10+ and Ollama.
+You need Python 3.11+ and Ollama.
 
 ```
 git clone https://github.com/SKJD123/DND-AI.git

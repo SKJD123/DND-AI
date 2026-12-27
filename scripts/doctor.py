@@ -15,7 +15,8 @@ from dnd_ai.content.db import CONTENT_DB
 from dnd_ai.rag.embed import EMBED_MODEL
 from dnd_ai.rag.rulebook import INDEX_DIR
 
-MIN_PYTHON = (3, 10)
+# numpy 2.4 (pinned in requirements.txt) needs Python 3.11
+MIN_PYTHON = (3, 11)
 
 # What must exist, and the commands that make it (from the README)
 DATA_FILES = [
