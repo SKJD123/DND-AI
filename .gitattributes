@@ -1,0 +1,4 @@
+# One line ending for every text file, on every machine: LF, as Linux (CI,
+# Docker) and macOS use. Without this, Windows checked files out with CRLF,
+# and a file that had only been re-saved looked as if every line had changed.
+* text=auto eol=lf
