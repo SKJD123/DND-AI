@@ -202,3 +202,92 @@ def test_events_are_sent_once():
     game = start(api)
     api.post(f"/games/{game}/actions", json={"text": "I look around."})
     assert api.get(f"/games/{game}").json()["events"] == []
+
+
+# --- Ollama not running ---------------------------------------------------------
+
+class DownLLM:
+    """An LLM that can't be reached, as the ollama package reports it."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self, messages, tools):
+        self.calls += 1
+        raise ConnectionError("Failed to connect to Ollama")
+
+
+# The case from playing: a 503 that says what to do, not a bare 500
+def test_ollama_down_is_503():
+    api = client(DownLLM())
+    game = start(api)
+    response = api.post(f"/games/{game}/actions", json={"text": "环顾四周"})
+    assert response.status_code == 503
+    assert "Start Ollama" in response.json()["detail"]
+
+
+# The game is put back exactly: sending the action again works, and the
+# player's message is in the history once, not twice
+def test_retry_after_ollama_comes_back():
+    replies = FakeLLM(text("Dust and silence."))
+    ollama = {"running": False}
+    def chat(messages, tools):
+        if not ollama["running"]:
+            raise ConnectionError("Failed to connect to Ollama")
+        return replies(messages, tools)
+
+    api = client(chat)
+    game = start(api)
+    assert api.post(f"/games/{game}/actions", json={"text": "I look around."}).status_code == 503
+
+    ollama["running"] = True  # the player starts Ollama and sends it again
+    assert api.post(f"/games/{game}/actions", json={"text": "I look around."}).status_code == 200
+    users = [m["content"] for m in replies.calls[0] if m["role"] == "user"]
+    assert users == ["I look around."]
+
+
+# A rules question with Ollama down: the same 503
+def test_rules_question_with_ollama_down():
+    api = client(DownLLM())
+    game = start(api)
+    assert api.post(f"/games/{game}/actions", json={"text": "? grapple"}).status_code == 503
+
+
+# Ollama down halfway through a round (the player acted, then the narrator
+# can't be reached): HP, rolls and the history all go back
+def test_failure_halfway_puts_everything_back():
+    replies = [tool_call("attack", target="Goblin"), text("You cut it.")]
+    def flaky(messages, tools):
+        if replies:
+            return replies.pop(0)
+        raise ConnectionError("Ollama went away")
+    def in_combat(hero):
+        state = make_state(in_combat=True)
+        state.initiative = {"Rogue": 15, "Goblin": 5}
+        return state
+    api = client(flaky, dice=(15, 3, 2), new_state=in_combat)
+    game = start(api)
+    assert api.post(f"/games/{game}/actions", json={"text": "I stab it."}).status_code == 503
+    after = api.get(f"/games/{game}").json()
+    assert after["status"]["enemy"]["condition"] == "unhurt"  # the hit didn't stick
+    assert after["events"] == []                              # nor its rolls
+
+
+# The snapshot copies the game but shares the (large, unchanging) rulebook
+def test_snapshot_shares_the_rulebook():
+    from dnd_ai.api.app import Game, snapshot
+    state = make_state()
+    state.rulebook = object()
+    game = Game(state, [{"role": "system", "content": "DM"}])
+    copy = snapshot(game)
+    assert copy.state is not state and copy.messages is not game.messages
+    assert copy.state.rulebook is state.rulebook
+
+
+# Each action runs once: one action, one round (an early version ran it twice)
+def test_each_action_runs_once():
+    llm = FakeLLM(text("You wait."))
+    api = client(llm)
+    game = start(api)
+    api.post(f"/games/{game}/actions", json={"text": "I wait."})
+    assert len(llm.calls) == 1

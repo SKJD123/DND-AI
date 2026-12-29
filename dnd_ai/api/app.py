@@ -14,6 +14,7 @@ The app is built by create_app() with its LLMs and its game builder passed in,
 so tests run it with fakes - no Ollama, no data/ (see dnd_ai/api/main.py for
 the real ones).
 """
+import copy
 import random
 import uuid
 from dataclasses import dataclass, field
@@ -51,6 +52,20 @@ class Game:
 
     state: GameState
     messages: list[dict] = field(default_factory=list)
+
+
+# What the player reads when the LLM can't be reached (Ollama not running)
+LLM_UNAVAILABLE = "The AI service (Ollama) isn't reachable. Start Ollama and send the action again."
+
+
+def snapshot(game: Game) -> Game:
+    """A copy of the game to go back to if an action fails halfway.
+
+    The rulebook is shared, not copied: it is large (2,000 chunks and their
+    vectors), and an action never changes it.
+    """
+    rulebook = game.state.rulebook
+    return copy.deepcopy(game, memo={id(rulebook): rulebook})
 
 
 def public_events(events: list, language: str, player: str, names: dict[str, str]) -> list[dict]:
@@ -138,6 +153,19 @@ def create_app(chat: ChatFn, new_state: Callable[[str], GameState],
     @app.post("/games/{game_id}/actions")
     def act(game_id: str, body: Action) -> dict:
         game = find_game(game_id)
+        # Ollama not running: a 503 ("try again later"), not a 500, and the game
+        # put back as it was, so sending the action again is safe. Without the
+        # snapshot, the player's message was already in the history, and a
+        # retry would have added it twice
+        before = snapshot(game)
+        try:
+            return play(game, body.text)
+        except ConnectionError:  # what the ollama package raises
+            games[game_id] = before
+            raise HTTPException(status_code=503, detail=LLM_UNAVAILABLE)
+
+    def play(game: Game, text: str) -> dict:
+        """One action in a game: a rules question, or one round of play."""
         state = game.state
         # A finished game takes no more actions
         if state.player.hp == 0:
@@ -145,13 +173,13 @@ def create_app(chat: ChatFn, new_state: Callable[[str], GameState],
 
         # Out of character: answered on the side. No round passes, nobody acts,
         # and the story's history isn't touched
-        if is_rule_question(body.text):
-            reply, _ = answer_rule_question(state, strip_rule_prefix(body.text), chat, rng=rng)
+        if is_rule_question(text):
+            reply, _ = answer_rule_question(state, strip_rule_prefix(text), chat, rng=rng)
             state.events.append(Narration(reply, about="rules"))
             return view(game)
 
         # In character: one round, exactly as in the terminal
-        game.messages.append({"role": "user", "content": body.text})
+        game.messages.append({"role": "user", "content": text})
         run_round(state, game.messages, chat, rng=rng, enemy_chat=enemy_chat,
                   judge_chat=judge_chat)
 
